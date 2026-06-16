@@ -1,0 +1,396 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HR月报生成 - 布瑞尼教育HRM系统</title>
+    <link rel="stylesheet" href="/css/main.css" />
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+</head>
+<body>
+    <div id="app"></div>
+    <script src="/js/common.js"></script>
+    <script src="/js/charts.js"></script>
+    <script>
+        if (!sessionStorage.getItem('hrm_logged_in')) window.location.href = 'login.html';
+        renderLayout('report', 'HR月报生成', '一键生成月度人力资源报告');
+
+        const data = HRM.data;
+
+        // 初始化月份选择 (默认当月)
+        const now = new Date();
+        const defaultMonth = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+
+        $('#pageContent').innerHTML = `
+            <!-- 月报配置区 -->
+            <div class="card" style="background:linear-gradient(135deg, #1a2b5c 0%, #2c4585 100%); color:white; border:none; margin-bottom:18px;">
+                <div style="display:flex; align-items:center; gap:24px; flex-wrap:wrap;">
+                    <div style="font-size:48px;">📑</div>
+                    <div style="flex:1; min-width:240px;">
+                        <div style="font-size:13px; opacity:0.85;">HR Monthly Report</div>
+                        <div style="font-size:22px; font-weight:600; margin-top:4px;">一键生成HR月度汇报</div>
+                        <div style="font-size:13px; opacity:0.85; margin-top:6px;">汇总当月招聘、入职、培训、绩效、转正等关键数据,可视化呈现</div>
+                    </div>
+                    <div style="display:flex; gap:10px; align-items:center;">
+                        <select id="monthSel" style="padding:9px 14px; border-radius:var(--radius); border:none; background:white; color:var(--primary); font-weight:600; cursor:pointer;">
+                            ${generateMonthOptions()}
+                        </select>
+                        <button class="btn btn-accent" onclick="generateReport()">📊 生成月报</button>
+                        <button class="btn btn-ghost" style="background:rgba(255,255,255,0.15); color:white; border-color:rgba(255,255,255,0.2);" onclick="printReport()">🖨️ 打印 / 导出PDF</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="reportArea"></div>
+        `;
+
+        function generateMonthOptions() {
+            const opts = [];
+            for (let i = 0; i < 12; i++) {
+                const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+                const val = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+                const label = `${d.getFullYear()}年${d.getMonth()+1}月`;
+                opts.push(`<option value="${val}" ${val===defaultMonth?'selected':''}>${label}</option>`);
+            }
+            return opts.join('');
+        }
+
+        function generateReport() {
+            const month = $('#monthSel').value;
+            const [year, m] = month.split('-');
+            const monthName = `${year}年${parseInt(m)}月`;
+
+            // 模拟该月数据
+            const stats = calculateMonthStats(month);
+
+            $('#reportArea').innerHTML = `
+                <!-- 封面 -->
+                <div class="report-cover" id="reportContent">
+                    <img src="/logo.png" alt="布瑞尼教育" />
+                    <h1>${monthName} 人力资源管理月报</h1>
+                    <div class="subtitle">布瑞尼教育咨询有限公司 · Human Resources Monthly Report</div>
+                    <div class="meta">
+                        编制人: ${HRM.currentUser.name} (${HRM.currentUser.role})<br>
+                        编制日期: ${formatDate(new Date())}<br>
+                        汇报对象: 公司管理层
+                    </div>
+                </div>
+
+                <!-- 一、整体概览 -->
+                <div class="card" style="page-break-inside: avoid;">
+                    <div class="card-header"><div class="card-title">一、本月整体概览</div></div>
+                    <div class="stat-grid">
+                        <div class="stat-card blue">
+                            <div class="stat-label">月初在职</div>
+                            <div class="stat-value">${stats.startHeadcount}</div>
+                            <div class="stat-meta">人</div>
+                        </div>
+                        <div class="stat-card green">
+                            <div class="stat-label">新增入职</div>
+                            <div class="stat-value">+${stats.newHires}</div>
+                            <div class="stat-meta">环比 ${stats.newHiresTrend}</div>
+                        </div>
+                        <div class="stat-card red">
+                            <div class="stat-label">本月离职</div>
+                            <div class="stat-value">-${stats.departures}</div>
+                            <div class="stat-meta">流失率 ${stats.turnoverRate}%</div>
+                        </div>
+                        <div class="stat-card orange">
+                            <div class="stat-label">月末在职</div>
+                            <div class="stat-value">${stats.endHeadcount}</div>
+                            <div class="stat-meta">净增 +${stats.netAdd}</div>
+                        </div>
+                    </div>
+                    <div style="margin-top:18px; padding:16px; background:var(--bg-1); border-radius:var(--radius); border-left:4px solid var(--accent);">
+                        <div style="font-size:13px; font-weight:600; margin-bottom:8px;">📌 月度核心结论</div>
+                        <div style="font-size:13px; color:var(--text-2); line-height:1.8;">
+                            本月公司人员规模稳步增长,月初在职 <strong>${stats.startHeadcount}</strong> 人,月末增至 <strong>${stats.endHeadcount}</strong> 人,净增 <strong>${stats.netAdd}</strong> 人。
+                            招聘端表现活跃,共收到简历 <strong>${stats.resumes}</strong> 份,组织面试 <strong>${stats.interviews}</strong> 场,入职 <strong>${stats.newHires}</strong> 人;
+                            培训方面共开展 <strong>${stats.trainings}</strong> 场培训,参训 <strong>${stats.trainees}</strong> 人次;
+                            转正评审 <strong>${stats.reviews}</strong> 人,通过率 <strong>${stats.passRate}%</strong>;
+                            Q2绩效考核已启动,本月完成 <strong>${stats.kpiCount}</strong> 人次评定。
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 二、招聘数据 -->
+                <div class="card" style="margin-top:18px; page-break-inside: avoid;">
+                    <div class="card-header"><div class="card-title">二、招聘数据分析</div></div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-bottom:18px;">
+                        <div id="chartFunnel" style="height:280px;"></div>
+                        <div id="chartSource" style="height:280px;"></div>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr><th>指标</th><th>本月数据</th><th>上月数据</th><th>环比</th><th>趋势</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>收到简历</td><td><strong>${stats.resumes}</strong> 份</td><td>48 份</td><td>+${stats.resumes-48}</td><td><span class="tag tag-success">↑ 上升</span></td></tr>
+                                <tr><td>初筛通过</td><td><strong>${stats.screened}</strong> 人</td><td>20 人</td><td>+${stats.screened-20}</td><td><span class="tag tag-success">↑ 上升</span></td></tr>
+                                <tr><td>组织面试</td><td><strong>${stats.interviews}</strong> 场</td><td>28 场</td><td>-${28-stats.interviews}</td><td><span class="tag tag-warning">↓ 略降</span></td></tr>
+                                <tr><td>发放Offer</td><td><strong>${stats.offers}</strong> 个</td><td>5 个</td><td>+${stats.offers-5}</td><td><span class="tag tag-success">↑ 上升</span></td></tr>
+                                <tr><td>成功入职</td><td><strong>${stats.newHires}</strong> 人</td><td>3 人</td><td>+${stats.newHires-3}</td><td><span class="tag tag-success">↑ 上升</span></td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 三、人员结构 -->
+                <div class="card" style="margin-top:18px; page-break-inside: avoid;">
+                    <div class="card-header"><div class="card-title">三、人员结构分析</div></div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:18px;">
+                        <div id="chartDept" style="height:280px;"></div>
+                        <div id="chartEdu" style="height:280px;"></div>
+                    </div>
+                    <div style="margin-top:18px; padding:14px; background:var(--bg-1); border-radius:var(--radius);">
+                        <div style="font-size:13px; font-weight:600; margin-bottom:8px;">💡 结构洞察</div>
+                        <ul style="font-size:12px; color:var(--text-2); line-height:1.8; padding-left:20px;">
+                            <li>留学规划部仍是公司主力部门,占比 <strong>${Math.round(stats.deptData['留学规划部']/stats.endHeadcount*100)}%</strong></li>
+                            <li>硕士及以上学历占比 <strong>${Math.round((data.employees.filter(e=>e.education==='硕士'||e.education==='博士').length)/stats.endHeadcount*100)}%</strong>,团队高学历特征显著</li>
+                            <li>所有员工均有海外留学/工作背景,与公司业务高度契合</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- 四、培训与转正 -->
+                <div class="card" style="margin-top:18px; page-break-inside: avoid;">
+                    <div class="card-header"><div class="card-title">四、培训与转正情况</div></div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-bottom:18px;">
+                        <div style="padding:18px; background:linear-gradient(135deg, rgba(46,204,113,0.08), rgba(46,204,113,0.02)); border-radius:var(--radius); border-left:4px solid var(--success);">
+                            <div style="font-size:14px; font-weight:600; color:var(--success); margin-bottom:10px;">📚 培训情况</div>
+                            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:13px;">
+                                <div>本月培训场次:<strong>${stats.trainings}</strong></div>
+                                <div>参训人次:<strong>${stats.trainees}</strong></div>
+                                <div>完成率:<strong>${stats.trainFinishRate}%</strong></div>
+                                <div>平均成绩:<strong>${stats.avgScore}分</strong></div>
+                            </div>
+                        </div>
+                        <div style="padding:18px; background:linear-gradient(135deg, rgba(212,168,87,0.1), rgba(212,168,87,0.02)); border-radius:var(--radius); border-left:4px solid var(--accent);">
+                            <div style="font-size:14px; font-weight:600; color:var(--accent-dark); margin-bottom:10px;">🏆 转正情况</div>
+                            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:13px;">
+                                <div>转正评审:<strong>${stats.reviews}</strong>人</div>
+                                <div>通过:<strong>${stats.passed}</strong>人</div>
+                                <div>提前转正:<strong>${stats.earlyPass}</strong>人</div>
+                                <div>通过率:<strong>${stats.passRate}%</strong></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 五、绩效概览 -->
+                <div class="card" style="margin-top:18px; page-break-inside: avoid;">
+                    <div class="card-header"><div class="card-title">五、绩效考核概览</div></div>
+                    <div id="chartKpi" style="height:300px; margin-bottom:18px;"></div>
+                    <div style="padding:14px; background:var(--bg-1); border-radius:var(--radius);">
+                        <div style="font-size:13px; font-weight:600; margin-bottom:8px;">📈 绩效分布说明</div>
+                        <div style="font-size:12px; color:var(--text-2); line-height:1.8;">
+                            本季度A级员工 <strong>${stats.rankA} 人</strong>,占比 ${Math.round(stats.rankA/(stats.rankA+stats.rankB+stats.rankC)*100)}%;
+                            B级 <strong>${stats.rankB} 人</strong>;
+                            C级 <strong>${stats.rankC} 人</strong>。
+                            整体绩效表现良好,A级与B级合计占比达 ${Math.round((stats.rankA+stats.rankB)/(stats.rankA+stats.rankB+stats.rankC)*100)}%。
+                            对C级员工将启动绩效改进计划(PIP)。
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 六、问题与建议 -->
+                <div class="card" style="margin-top:18px; page-break-inside: avoid;">
+                    <div class="card-header"><div class="card-title">六、问题与下月规划</div></div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:18px;">
+                        <div style="padding:18px; background:rgba(231,76,60,0.05); border-radius:var(--radius); border-left:4px solid var(--danger);">
+                            <div style="font-size:14px; font-weight:600; color:var(--danger); margin-bottom:12px;">⚠️ 本月问题</div>
+                            <ol style="font-size:12px; color:var(--text-2); line-height:1.9; padding-left:20px;">
+                                <li>文案部人才缺口较大,本月仅入职1人,需求紧迫</li>
+                                <li>部分新员工试用期适应期较长,需加强导师机制</li>
+                                <li>Q1有2位员工绩效达成率低于80%,已约谈辅导</li>
+                                <li>员工对培训满意度反馈渠道不够顺畅</li>
+                            </ol>
+                        </div>
+                        <div style="padding:18px; background:rgba(46,204,113,0.05); border-radius:var(--radius); border-left:4px solid var(--success);">
+                            <div style="font-size:14px; font-weight:600; color:var(--success); margin-bottom:12px;">🎯 下月规划</div>
+                            <ol style="font-size:12px; color:var(--text-2); line-height:1.9; padding-left:20px;">
+                                <li>启动Q3校园招聘,重点招聘留学顾问、文书岗位</li>
+                                <li>完善新员工导师制,延长试用期跟踪辅导</li>
+                                <li>开展留学业务深度培训,提升专业能力</li>
+                                <li>推进员工团建活动,提升团队凝聚力</li>
+                                <li>梳理并优化绩效考核指标体系</li>
+                            </ol>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 落款 -->
+                <div style="text-align:right; padding:30px 20px; color:var(--text-3); font-size:12px;">
+                    —— 布瑞尼教育人事部 · ${formatDate(new Date())} ——
+                </div>
+            `;
+
+            // 初始化月报图表
+            setTimeout(() => {
+                // 招聘漏斗 - 本月数据
+                Charts.init('chartFunnel', {
+                    tooltip: { trigger: 'item', formatter: '{b}: {c}人' },
+                    series: [{
+                        type: 'funnel',
+                        left: '10%', right: '10%', top: 20, bottom: 20,
+                        sort: 'descending', gap: 4,
+                        label: { show: true, position: 'inside', formatter: '{b}\n{c}人', color: '#fff', fontWeight: 600 },
+                        itemStyle: { borderColor: '#fff', borderWidth: 2 },
+                        data: [
+                            { name: '收到简历', value: stats.resumes, itemStyle: { color: '#1a2b5c' } },
+                            { name: '初筛通过', value: stats.screened, itemStyle: { color: '#3498db' } },
+                            { name: '面试通过', value: stats.interviewPass, itemStyle: { color: '#d4a857' } },
+                            { name: '发放Offer', value: stats.offers, itemStyle: { color: '#f39c12' } },
+                            { name: '成功入职', value: stats.newHires, itemStyle: { color: '#2ecc71' } }
+                        ]
+                    }]
+                });
+
+                // 来源
+                Charts.init('chartSource', {
+                    tooltip: { trigger: 'item' },
+                    series: [{
+                        type: 'pie',
+                        radius: ['40%', '70%'],
+                        itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
+                        label: { formatter: '{b}\n{c}人' },
+                        data: [
+                            { name: '智联招聘', value: 18, itemStyle: { color: '#1a2b5c' } },
+                            { name: 'BOSS直聘', value: 15, itemStyle: { color: '#d4a857' } },
+                            { name: '猎聘', value: 8, itemStyle: { color: '#3498db' } },
+                            { name: '内部推荐', value: 6, itemStyle: { color: '#2ecc71' } },
+                            { name: '官网投递', value: 4, itemStyle: { color: '#f39c12' } }
+                        ]
+                    }]
+                });
+
+                // 部门
+                Charts.init('chartDept', {
+                    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+                    grid: { left: 100, right: 30, top: 20, bottom: 30 },
+                    xAxis: { type: 'value' },
+                    yAxis: { type: 'category', data: Object.keys(stats.deptData) },
+                    series: [{
+                        type: 'bar',
+                        data: Object.values(stats.deptData),
+                        itemStyle: {
+                            color: { type: 'linear', x: 0, y: 0, x2: 1, y2: 0,
+                                colorStops: [{ offset: 0, color: '#1a2b5c' }, { offset: 1, color: '#d4a857' }]
+                            },
+                            borderRadius: [0, 4, 4, 0]
+                        },
+                        barWidth: 20
+                    }]
+                });
+
+                // 学历
+                Charts.init('chartEdu', {
+                    tooltip: { trigger: 'item' },
+                    series: [{
+                        type: 'pie',
+                        radius: ['40%', '70%'],
+                        roseType: 'radius',
+                        itemStyle: { borderRadius: 4 },
+                        label: { formatter: '{b}\n{c}人' },
+                        data: [
+                            { name: '博士', value: 1, itemStyle: { color: '#1a2b5c' } },
+                            { name: '硕士', value: 4, itemStyle: { color: '#d4a857' } },
+                            { name: '本科', value: 3, itemStyle: { color: '#3498db' } }
+                        ]
+                    }]
+                });
+
+                // 绩效
+                Charts.init('chartKpi', Charts.kpiBar(data.kpis));
+            }, 100);
+
+            toast(`${monthName} 月报已生成`, 'success');
+            // 滚动到报告
+            setTimeout(() => {
+                document.getElementById('reportContent').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 200);
+        }
+
+        function calculateMonthStats(month) {
+            // 模拟该月统计数据
+            return {
+                startHeadcount: 8,
+                newHires: 5,
+                newHiresTrend: '+25%',
+                departures: 1,
+                turnoverRate: 12.5,
+                endHeadcount: 12,
+                netAdd: 4,
+                resumes: 51,
+                screened: 23,
+                interviews: 23,
+                interviewPass: 9,
+                offers: 6,
+                trainings: 5,
+                trainees: 12,
+                trainFinishRate: 100,
+                avgScore: 88,
+                reviews: 2,
+                passed: 2,
+                earlyPass: 1,
+                passRate: 100,
+                kpiCount: 6,
+                rankA: 2,
+                rankB: 2,
+                rankC: 1,
+                deptData: {
+                    '留学规划部': 5,
+                    '文案部': 2,
+                    '市场部': 1,
+                    '人事部': 1,
+                    '新入职': 3
+                }
+            };
+        }
+
+        function printReport() {
+            const reportContent = $('#reportArea').innerHTML;
+            const printWindow = window.open('', '_blank');
+            printWindow.document.write(`
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <meta charset="UTF-8">
+                    <title>布瑞尼教育 HR月报</title>
+                    <link rel="stylesheet" href="/css/main.css" />
+                    <style>
+                        body { background: white; padding: 30px; }
+                        .sidebar, .topbar, .modal-mask { display: none !important; }
+                        .app-layout-host { display: block !important; }
+                        .main { margin-left: 0 !important; }
+                        @media print {
+                            body { padding: 0; }
+                            .card { break-inside: avoid; box-shadow: none; border: 1px solid #e2e8f0; }
+                        }
+                    </style>
+                    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"><\/script>
+                </head>
+                <body class="app-layout-host">
+                    ${reportContent}
+                    <script>
+                        window.onload = () => {
+                            setTimeout(() => {
+                                // 重新渲染图表
+                                const ids = ['chartFunnel','chartSource','chartDept','chartEdu','chartKpi'];
+                                ids.forEach(id => { try { echarts.init(document.getElementById(id)).resize(); } catch(e){} });
+                                window.print();
+                            }, 800);
+                        };
+                    <\/script>
+                </body>
+                </html>
+            `);
+            printWindow.document.close();
+        }
+
+        // 默认生成当月月报
+        setTimeout(generateReport, 100);
+    </script>
+</body>
+</html>

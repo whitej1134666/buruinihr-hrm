@@ -1,0 +1,359 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>招聘管理 - 布瑞尼教育HRM系统</title>
+    <link rel="stylesheet" href="/css/main.css" />
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+</head>
+<body>
+    <div id="app"></div>
+    <script src="/js/common.js"></script>
+    <script src="/js/charts.js"></script>
+    <script>
+        if (!sessionStorage.getItem('hrm_logged_in')) window.location.href = 'login.html';
+        renderLayout('recruit', '招聘管理', '简历 · 一面 · 二面 · Offer');
+
+        const data = HRM.data;
+
+        $('#pageContent').innerHTML = `
+            <!-- 顶部统计 -->
+            <div class="stat-grid">
+                <div class="stat-card blue">
+                    <div class="stat-label">待筛选简历</div>
+                    <div class="stat-value">${data.candidates.filter(c=>c.stage==='简历筛选').length}</div>
+                    <div class="stat-meta">本周新增 ${data.candidates.filter(c=>c.stage==='简历筛选').length} 份</div>
+                </div>
+                <div class="stat-card orange">
+                    <div class="stat-label">一面安排中</div>
+                    <div class="stat-value">${data.candidates.filter(c=>c.stage==='一面').length}</div>
+                    <div class="stat-meta">需要尽快处理</div>
+                </div>
+                <div class="stat-card green">
+                    <div class="stat-label">二面安排中</div>
+                    <div class="stat-value">${data.candidates.filter(c=>c.stage==='二面').length}</div>
+                    <div class="stat-meta">已通过一面</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Offer 待签</div>
+                    <div class="stat-value">${data.candidates.filter(c=>c.stage==='offer中').length}</div>
+                    <div class="stat-meta">本月发出</div>
+                </div>
+            </div>
+
+            <!-- 漏斗 + 趋势 -->
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-bottom:18px;">
+                <div class="card">
+                    <div class="card-header"><div class="card-title">招聘漏斗</div></div>
+                    <div id="chartFunnel" style="height:260px;"></div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><div class="card-title">候选人来源</div></div>
+                    <div id="chartSource" style="height:260px;"></div>
+                </div>
+            </div>
+
+            <!-- 候选人列表 -->
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">候选人列表</div>
+                    <div class="card-actions">
+                        <button class="btn btn-primary btn-sm" onclick="openAddCandidate()">+ 新增候选人</button>
+                    </div>
+                </div>
+
+                <div class="toolbar">
+                    <div class="toolbar-left">
+                        <div class="search-box">
+                            <input type="text" id="searchKw" placeholder="搜索姓名/职位/学校" oninput="renderTable()" />
+                        </div>
+                        <select class="filter-select" id="filterStage" onchange="renderTable()">
+                            <option value="">全部阶段</option>
+                            <option value="简历筛选">简历筛选</option>
+                            <option value="一面">一面</option>
+                            <option value="二面">二面</option>
+                            <option value="offer中">offer中</option>
+                        </select>
+                        <select class="filter-select" id="filterPosition" onchange="renderTable()">
+                            <option value="">全部职位</option>
+                            <option value="留学顾问">留学顾问</option>
+                            <option value="文书顾问">文书顾问</option>
+                            <option value="高级文书">高级文书</option>
+                            <option value="市场专员">市场专员</option>
+                            <option value="前台行政">前台行政</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>姓名</th>
+                                <th>应聘职位</th>
+                                <th>学历</th>
+                                <th>毕业院校</th>
+                                <th>来源</th>
+                                <th>申请日期</th>
+                                <th>当前阶段</th>
+                                <th width="280">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="candidateTbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+
+        // 候选人来源图
+        const sourceCount = {};
+        data.candidates.forEach(c => { sourceCount[c.source] = (sourceCount[c.source] || 0) + 1; });
+        Charts.init('chartSource', {
+            tooltip: { trigger: 'item', formatter: '{b}<br/>{c}人 ({d}%)' },
+            series: [{
+                type: 'pie',
+                radius: '70%',
+                itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
+                label: { formatter: '{b}\n{c}人' },
+                data: Object.entries(sourceCount).map(([k,v]) => ({ name: k, value: v }))
+            }]
+        });
+
+        Charts.init('chartFunnel', Charts.recruitFunnel(data.candidates));
+
+        function renderTable() {
+            const kw = $('#searchKw').value.toLowerCase();
+            const stage = $('#filterStage').value;
+            const pos = $('#filterPosition').value;
+            const filtered = data.candidates.filter(c => {
+                if (kw && !c.name.toLowerCase().includes(kw) && !c.position.toLowerCase().includes(kw) && !c.school.toLowerCase().includes(kw)) return false;
+                if (stage && c.stage !== stage) return false;
+                if (pos && c.position !== pos) return false;
+                return true;
+            });
+
+            $('#candidateTbody').innerHTML = filtered.length === 0
+                ? '<tr><td colspan="8"><div class="empty"><div class="empty-icon">📭</div>暂无候选人</div></td></tr>'
+                : filtered.map(c => `
+                    <tr>
+                        <td><strong>${c.name}</strong><br><span style="font-size:11px;color:var(--text-3);">${c.gender}</span></td>
+                        <td>${c.position}</td>
+                        <td>${c.education}</td>
+                        <td>${c.school}</td>
+                        <td><span class="tag tag-info">${c.source}</span></td>
+                        <td>${c.applyDate}</td>
+                        <td><span class="tag ${c.stage==='一面'?'tag-primary':c.stage==='二面'?'tag-warning':c.stage==='offer中'?'tag-success':'tag-accent'}">${c.stage}</span></td>
+                        <td>
+                            ${c.stage==='简历筛选' ? `<button class="btn btn-primary btn-sm" onclick="bookInterview('${c.id}','一面')">安排一面</button>` : ''}
+                            ${c.stage==='一面' ? `<button class="btn btn-accent btn-sm" onclick="bookInterview('${c.id}','二面')">安排二面</button>` : ''}
+                            ${c.stage==='二面' ? `<button class="btn btn-accent btn-sm" onclick="sendOffer('${c.id}')">发Offer</button>` : ''}
+                            ${c.stage==='offer中' ? `<button class="btn btn-ghost btn-sm" onclick="viewCandidate('${c.id}')">查看</button>` : ''}
+                            <button class="btn btn-ghost btn-sm" onclick="viewCandidate('${c.id}')">详情</button>
+                        </td>
+                    </tr>
+                `).join('');
+        }
+
+        // 安排面试 - 弹窗
+        function bookInterview(cid, round) {
+            const c = data.candidates.find(x => x.id === cid);
+            if (!c) return;
+            showModal(`
+                <div class="modal-header">
+                    <div class="modal-title">安排面试 - ${c.name} (${round})</div>
+                    <span class="modal-close" onclick="closeModal('globalModal')">×</span>
+                </div>
+                <div class="modal-body">
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>候选人</label>
+                            <input type="text" value="${c.name} - ${c.position}" readonly />
+                        </div>
+                        <div class="form-group">
+                            <label>面试轮次</label>
+                            <input type="text" value="${round}" readonly />
+                        </div>
+                        <div class="form-group">
+                            <label>面试日期 *</label>
+                            <input type="date" id="ivDate" required />
+                        </div>
+                        <div class="form-group">
+                            <label>面试时段 *</label>
+                            <select id="ivTime">
+                                <option>09:00-10:00</option>
+                                <option>10:00-11:00</option>
+                                <option>14:00-15:00</option>
+                                <option>15:00-16:00</option>
+                                <option>16:00-17:00</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>面试官</label>
+                            <select id="ivInterviewer">
+                                <option>周雅文 (HR经理)</option>
+                                <option>张明远 (留学规划主管)</option>
+                                <option>王浩然 (文书主管)</option>
+                                <option>赵雪婷 (高级文书)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>面试方式</label>
+                            <select id="ivMethod">
+                                <option>现场面试</option>
+                                <option>视频面试</option>
+                                <option>电话面试</option>
+                            </select>
+                        </div>
+                        <div class="form-group full">
+                            <label>面试地点 / 视频链接</label>
+                            <input type="text" id="ivLocation" placeholder="如:会议室A / 腾讯会议链接" />
+                        </div>
+                        <div class="form-group full">
+                            <label>备注</label>
+                            <textarea id="ivNote" rows="2" placeholder="面试重点、注意事项..."></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-ghost" onclick="closeModal('globalModal')">取消</button>
+                    <button class="btn btn-primary" onclick="confirmInterview('${cid}','${round}')">确认安排</button>
+                </div>
+            `);
+        }
+
+        function confirmInterview(cid, round) {
+            const date = $('#ivDate').value;
+            const time = $('#ivTime').value;
+            if (!date) { toast('请选择面试日期', 'warning'); return; }
+            const c = data.candidates.find(x => x.id === cid);
+            const iv = {
+                id: genId('EV'),
+                date, time, title: `${c.name} ${round}面试`,
+                type: 'interview', related: cid
+            };
+            HRM.data.events.push(iv);
+            c.stage = round;
+            // 加待办
+            HRM.data.todos.unshift({
+                id: genId('TD'),
+                title: `${c.name} ${round}面试`,
+                due: `${date} ${time.split('-')[0]}`,
+                priority: 'high',
+                category: '面试',
+                completed: false
+            });
+            saveData();
+            closeModal('globalModal');
+            toast(`已为 ${c.name} 安排 ${round}面试`, 'success');
+            renderTable();
+        }
+
+        function sendOffer(cid) {
+            const c = data.candidates.find(x => x.id === cid);
+            if (!c) return;
+            if (confirm(`确认向 ${c.name} 发放 Offer?`)) {
+                c.stage = 'offer中';
+                HRM.data.todos.unshift({
+                    id: genId('TD'),
+                    title: `${c.name} Offer签署与入职准备`,
+                    due: formatDate(new Date(Date.now() + 7*86400000)),
+                    priority: 'high', category: '合同', completed: false
+                });
+                saveData();
+                toast('Offer 已发送', 'success');
+                renderTable();
+            }
+        }
+
+        function viewCandidate(cid) {
+            const c = data.candidates.find(x => x.id === cid);
+            if (!c) return;
+            showModal(`
+                <div class="modal-header">
+                    <div class="modal-title">候选人详情 - ${c.name}</div>
+                    <span class="modal-close" onclick="closeModal('globalModal')">×</span>
+                </div>
+                <div class="modal-body">
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+                        <div><div style="font-size:11px;color:var(--text-3);">姓名</div><div style="font-weight:500;">${c.name}</div></div>
+                        <div><div style="font-size:11px;color:var(--text-3);">性别</div><div style="font-weight:500;">${c.gender}</div></div>
+                        <div><div style="font-size:11px;color:var(--text-3);">应聘职位</div><div style="font-weight:500;">${c.position}</div></div>
+                        <div><div style="font-size:11px;color:var(--text-3);">学历</div><div style="font-weight:500;">${c.education}</div></div>
+                        <div><div style="font-size:11px;color:var(--text-3);">毕业院校</div><div style="font-weight:500;">${c.school}</div></div>
+                        <div><div style="font-size:11px;color:var(--text-3);">工作经验</div><div style="font-weight:500;">${c.experience}</div></div>
+                        <div><div style="font-size:11px;color:var(--text-3);">手机</div><div style="font-weight:500;">${c.phone}</div></div>
+                        <div><div style="font-size:11px;color:var(--text-3);">邮箱</div><div style="font-weight:500;">${c.email}</div></div>
+                        <div><div style="font-size:11px;color:var(--text-3);">来源</div><div style="font-weight:500;">${c.source}</div></div>
+                        <div><div style="font-size:11px;color:var(--text-3);">申请日期</div><div style="font-weight:500;">${c.applyDate}</div></div>
+                        <div style="grid-column:1/-1;"><div style="font-size:11px;color:var(--text-3);">当前阶段</div><span class="tag tag-primary">${c.stage}</span></div>
+                    </div>
+                    <div style="margin-top:20px;">
+                        <div style="font-size:13px; font-weight:600; margin-bottom:10px;">相关日程</div>
+                        ${HRM.data.events.filter(e=>e.related===cid).map(e => `
+                            <div style="padding:8px 12px; background:var(--bg-1); border-radius:6px; margin-bottom:6px; font-size:13px;">
+                                📅 ${e.date} ${e.time} - ${e.title}
+                            </div>
+                        `).join('') || '<div style="font-size:12px;color:var(--text-3);">暂无日程</div>'}
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-primary" onclick="closeModal('globalModal')">关闭</button>
+                </div>
+            `);
+        }
+
+        function openAddCandidate() {
+            showModal(`
+                <div class="modal-header">
+                    <div class="modal-title">新增候选人</div>
+                    <span class="modal-close" onclick="closeModal('globalModal')">×</span>
+                </div>
+                <div class="modal-body">
+                    <div class="form-grid">
+                        <div class="form-group"><label>姓名</label><input id="newName" /></div>
+                        <div class="form-group"><label>性别</label><select id="newGender"><option>男</option><option>女</option></select></div>
+                        <div class="form-group"><label>应聘职位</label><input id="newPosition" placeholder="如:留学顾问" /></div>
+                        <div class="form-group"><label>学历</label><select id="newEdu"><option>本科</option><option>硕士</option><option>博士</option></select></div>
+                        <div class="form-group"><label>毕业院校</label><input id="newSchool" /></div>
+                        <div class="form-group"><label>工作经验</label><input id="newExp" placeholder="如:2年留学行业" /></div>
+                        <div class="form-group"><label>手机</label><input id="newPhone" /></div>
+                        <div class="form-group"><label>邮箱</label><input id="newEmail" /></div>
+                        <div class="form-group"><label>来源</label><select id="newSource"><option>智联招聘</option><option>BOSS直聘</option><option>猎聘</option><option>官网投递</option><option>内部推荐</option></select></div>
+                        <div class="form-group"><label>当前阶段</label><select id="newStage"><option>简历筛选</option><option>一面</option><option>二面</option><option>offer中</option></select></div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-ghost" onclick="closeModal('globalModal')">取消</button>
+                    <button class="btn btn-primary" onclick="confirmAdd()">添加</button>
+                </div>
+            `);
+        }
+
+        function confirmAdd() {
+            const c = {
+                id: genId('C'),
+                name: $('#newName').value,
+                gender: $('#newGender').value,
+                position: $('#newPosition').value,
+                education: $('#newEdu').value,
+                school: $('#newSchool').value,
+                experience: $('#newExp').value,
+                phone: $('#newPhone').value,
+                email: $('#newEmail').value,
+                source: $('#newSource').value,
+                stage: $('#newStage').value,
+                applyDate: formatDate(new Date())
+            };
+            if (!c.name || !c.position) { toast('请填写姓名和职位', 'warning'); return; }
+            HRM.data.candidates.unshift(c);
+            saveData();
+            closeModal('globalModal');
+            toast('已添加候选人', 'success');
+            renderTable();
+        }
+
+        renderTable();
+    </script>
+</body>
+</html>

@@ -1,0 +1,176 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>工作台首页 - 布瑞尼教育HRM系统</title>
+    <link rel="stylesheet" href="/css/main.css" />
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+</head>
+<body>
+    <div id="app"></div>
+
+    <script src="/js/common.js"></script>
+    <script src="/js/charts.js"></script>
+    <script>
+        // 登录保护
+        if (!sessionStorage.getItem('hrm_logged_in')) {
+            window.location.href = 'login.html';
+        }
+
+        renderLayout('dashboard', '工作台首页', '人力资源概览');
+
+        const data = HRM.data;
+        const today = formatDate(new Date());
+
+        // 计算统计数据
+        const stats = {
+            totalEmployees: data.employees.length,
+            onJob: data.employees.filter(e => e.status === '在职').length,
+            probation: data.employees.filter(e => e.status === '试用期').length,
+            newHires: data.candidates.filter(c => c.stage === '已入职').length + 4,
+            pendingInterviews: data.events.filter(e => e.type === 'interview' && e.date >= today).length,
+            pendingContracts: data.contracts.filter(c => c.status === '待签署').length,
+            pendingTrainings: data.trainings.filter(e => e.status === '待安排').length,
+            pendingReviews: data.reviews.filter(r => r.status === '待审核').length,
+        };
+
+        $('#pageContent').innerHTML = `
+            <!-- 顶部欢迎条 -->
+            <div style="background:linear-gradient(135deg, #1a2b5c 0%, #2c4585 100%); color:white; padding:24px 28px; border-radius:var(--radius-lg); margin-bottom:24px; display:flex; justify-content:space-between; align-items:center; position:relative; overflow:hidden;">
+                <div style="position:absolute; right:-30px; top:-30px; width:180px; height:180px; background:rgba(212,168,87,0.15); border-radius:50%;"></div>
+                <div style="position:relative; z-index:1;">
+                    <h2 style="font-size:22px; margin-bottom:6px;">下午好,${HRM.currentUser.name} 👋</h2>
+                    <div style="opacity:0.85; font-size:13px;">欢迎使用布瑞尼教育人力资源管理系统 · 今天是 ${today}</div>
+                </div>
+                <div style="position:relative; z-index:1; text-align:right;">
+                    <div style="font-size:13px; opacity:0.85;">本月已完成</div>
+                    <div style="font-size:30px; font-weight:700; color:var(--accent-light);">${data.candidates.filter(c=>c.stage==='offer中').length + 5} <span style="font-size:13px;">人入职</span></div>
+                </div>
+            </div>
+
+            <!-- 核心数据卡片 -->
+            <div class="stat-grid">
+                <div class="stat-card blue">
+                    <div class="stat-label">员工总数</div>
+                    <div class="stat-value">${stats.totalEmployees}</div>
+                    <div class="stat-meta">在职 ${stats.onJob} · 试用期 ${stats.probation}</div>
+                </div>
+                <div class="stat-card green">
+                    <div class="stat-label">本月新入职</div>
+                    <div class="stat-value">5</div>
+                    <div class="stat-meta"><span class="up">↑ 25%</span> 较上月</div>
+                </div>
+                <div class="stat-card orange">
+                    <div class="stat-label">待面试</div>
+                    <div class="stat-value">${stats.pendingInterviews}</div>
+                    <div class="stat-meta">本周安排</div>
+                </div>
+                <div class="stat-card red">
+                    <div class="stat-label">待办事项</div>
+                    <div class="stat-value">${data.todos.filter(t=>!t.completed).length}</div>
+                    <div class="stat-meta">需要您处理</div>
+                </div>
+            </div>
+
+            <!-- 图表区域 -->
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:18px; margin-bottom:18px;">
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">部门人员分布</div>
+                        <a href="employee.html" class="btn btn-ghost btn-sm">查看详情 →</a>
+                    </div>
+                    <div id="chartDept" style="height:280px;"></div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">招聘漏斗</div>
+                        <a href="recruit.html" class="btn btn-ghost btn-sm">查看详情 →</a>
+                    </div>
+                    <div id="chartFunnel" style="height:280px;"></div>
+                </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns: 2fr 1fr; gap:18px; margin-bottom:18px;">
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">月度招聘趋势</div>
+                        <div style="font-size:12px; color:var(--text-3);">2026年上半年</div>
+                    </div>
+                    <div id="chartTrend" style="height:280px;"></div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">学历分布</div>
+                    </div>
+                    <div id="chartEdu" style="height:280px;"></div>
+                </div>
+            </div>
+
+            <!-- 待办 + 最近日程 -->
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:18px;">
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">紧急待办</div>
+                        <a href="todo.html" class="btn btn-ghost btn-sm">全部 →</a>
+                    </div>
+                    <div class="todo-list">
+                        ${data.todos.filter(t=>!t.completed).slice(0,5).map(t => `
+                            <div class="todo-item">
+                                <div class="todo-checkbox ${t.completed?'checked':''}" onclick="toggleTodo('${t.id}')">${t.completed?'✓':''}</div>
+                                <div class="todo-body">
+                                    <div class="todo-title">${t.title}</div>
+                                    <div class="todo-meta">
+                                        <span>📅 ${t.due}</span>
+                                        <span class="priority-${t.priority==='high'?'high':t.priority==='mid'?'mid':'low'}">
+                                            ${t.priority==='high'?'高优':t.priority==='mid'?'中优':'普通'}
+                                        </span>
+                                        <span class="tag tag-info">${t.category}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">近期日程</div>
+                        <a href="calendar.html" class="btn btn-ghost btn-sm">日历 →</a>
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:10px;">
+                        ${data.events.filter(e=>e.date>=today).slice(0,5).map(e => `
+                            <div style="display:flex; gap:12px; padding:12px; border-left:3px solid var(--accent); background:var(--bg-1); border-radius:6px;">
+                                <div style="text-align:center; min-width:50px;">
+                                    <div style="font-size:18px; font-weight:700; color:var(--primary);">${e.date.slice(-2)}</div>
+                                    <div style="font-size:10px; color:var(--text-3);">${e.date.slice(0,7)}</div>
+                                </div>
+                                <div style="flex:1;">
+                                    <div style="font-size:13px; font-weight:500; color:var(--text-1);">${e.title}</div>
+                                    <div style="font-size:11px; color:var(--text-3); margin-top:2px;">⏰ ${e.time}</div>
+                                </div>
+                                <span class="tag tag-${e.type==='interview'?'info':e.type==='training'?'success':e.type==='contract'?'accent':'warning'}">${e.type==='interview'?'面试':e.type==='training'?'培训':e.type==='contract'?'合同':'评审'}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            </div>
+        `;
+
+        // 初始化图表
+        Charts.init('chartDept', Charts.employeeDeptPie(data.employees));
+        Charts.init('chartFunnel', Charts.recruitFunnel(data.candidates));
+        Charts.init('chartTrend', Charts.monthlyRecruit());
+        Charts.init('chartEdu', Charts.eduPie(data.employees));
+
+        // 待办切换
+        function toggleTodo(id) {
+            const t = HRM.data.todos.find(x => x.id === id);
+            if (t) {
+                t.completed = !t.completed;
+                saveData();
+                location.reload();
+            }
+        }
+    </script>
+</body>
+</html>

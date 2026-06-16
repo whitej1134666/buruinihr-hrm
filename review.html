@@ -1,0 +1,256 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>转正审核 - 布瑞尼教育HRM系统</title>
+    <link rel="stylesheet" href="/css/main.css" />
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+</head>
+<body>
+    <div id="app"></div>
+    <script src="/js/common.js"></script>
+    <script src="/js/charts.js"></script>
+    <script>
+        if (!sessionStorage.getItem('hrm_logged_in')) window.location.href = 'login.html';
+        renderLayout('review', '转正审核', '试用期评估 · 转正决议');
+
+        const data = HRM.data;
+
+        $('#pageContent').innerHTML = `
+            <div class="stat-grid">
+                <div class="stat-card orange"><div class="stat-label">待审核</div><div class="stat-value">${data.reviews.filter(r=>r.status==='待审核').length}</div><div class="stat-meta">需尽快处理</div></div>
+                <div class="stat-card green"><div class="stat-label">已通过</div><div class="stat-value">${data.reviews.filter(r=>r.status==='已通过').length}</div><div class="stat-meta">本季度</div></div>
+                <div class="stat-card red"><div class="stat-label">未通过</div><div class="stat-value">0</div><div class="stat-meta">本季度</div></div>
+                <div class="stat-card blue"><div class="stat-label">转正率</div><div class="stat-value">100%</div><div class="stat-meta">本季度</div></div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">转正审核列表</div>
+                    <div class="card-actions">
+                        <button class="btn btn-primary btn-sm" onclick="openAdd()">+ 发起转正评审</button>
+                    </div>
+                </div>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr><th>员工</th><th>部门</th><th>职位</th><th>试用期</th><th>评审日期</th><th>工作(40%)</th><th>态度(30%)</th><th>能力(30%)</th><th>总分</th><th>结果</th><th>状态</th><th width="220">操作</th></tr>
+                        </thead>
+                        <tbody id="reviewTbody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div style="margin-top:18px;" class="card">
+                <div class="card-header"><div class="card-title">转正评估流程</div></div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; position:relative;">
+                    ${[
+                        {num:'1', title:'试用期中期', desc:'D+60天,中期沟通', icon:'📞'},
+                        {num:'2', title:'自我评估', desc:'员工填写转正申请书', icon:'✍️'},
+                        {num:'3', title:'直属上级评估', desc:'工作表现、业绩达成', icon:'👔'},
+                        {num:'4', title:'HR 评估', desc:'综合能力、价值观匹配', icon:'🤝'},
+                        {num:'5', title:'评审会议', desc:'部门负责人会议决议', icon:'🎯'},
+                        {num:'6', title:'结果反馈', desc:'正式通知员工转正', icon:'🎉'},
+                    ].map((s, i) => `
+                        <div style="position:relative; padding:18px; background:${i===0||i===1?'linear-gradient(135deg, var(--primary), var(--primary-light))':'var(--bg-1)'}; color:${i===0||i===1?'white':'var(--text-1)'}; border-radius:var(--radius); text-align:center;">
+                            <div style="font-size:24px; margin-bottom:6px;">${s.icon}</div>
+                            <div style="font-size:11px; opacity:0.8; margin-bottom:4px;">STEP ${s.num}</div>
+                            <div style="font-size:14px; font-weight:600; margin-bottom:4px;">${s.title}</div>
+                            <div style="font-size:11px; opacity:0.85;">${s.desc}</div>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+        `;
+
+        function renderTable() {
+            $('#reviewTbody').innerHTML = data.reviews.length === 0
+                ? '<tr><td colspan="12"><div class="empty"><div class="empty-icon">🏆</div>暂无评审记录</div></td></tr>'
+                : data.reviews.map(r => {
+                    const total = r.workScore ? Math.round(r.workScore*0.4 + r.attitudeScore*0.3 + r.abilityScore*0.3) : '-';
+                    return `
+                    <tr>
+                        <td><strong>${r.name}</strong></td>
+                        <td>${r.dept}</td>
+                        <td>${r.position}</td>
+                        <td style="font-size:12px;">${r.probationStart}<br>~ ${r.probationEnd}</td>
+                        <td>${r.reviewDate}</td>
+                        <td>${r.workScore || '-'}</td>
+                        <td>${r.attitudeScore || '-'}</td>
+                        <td>${r.abilityScore || '-'}</td>
+                        <td><strong style="color:${total>=85?'var(--success)':total>=70?'var(--accent-dark)':'var(--danger)'};">${total}</strong></td>
+                        <td>${r.result ? `<span class="tag ${r.result==='提前转正'?'tag-success':r.result==='正常转正'?'tag-primary':'tag-warning'}">${r.result}</span>` : '-'}</td>
+                        <td><span class="tag ${r.status==='待审核'?'tag-warning':'tag-success'}">${r.status}</span></td>
+                        <td>
+                            ${r.status==='待审核' ? `<button class="btn btn-primary btn-sm" onclick="doReview('${r.id}')">评审</button>` : `<button class="btn btn-ghost btn-sm" onclick="viewReview('${r.id}')">查看</button>`}
+                        </td>
+                    </tr>`;
+                }).join('');
+        }
+
+        function doReview(id) {
+            const r = data.reviews.find(x => x.id === id);
+            showModal(`
+                <div class="modal-header"><div class="modal-title">转正评审 - ${r.name}</div><span class="modal-close" onclick="closeModal('globalModal')">×</span></div>
+                <div class="modal-body">
+                    <div style="background:var(--bg-1); padding:14px; border-radius:var(--radius); margin-bottom:18px; display:flex; gap:14px; align-items:center;">
+                        <div style="width:50px; height:50px; border-radius:50%; background:linear-gradient(135deg, var(--primary), var(--accent)); color:white; display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:700;">${r.name.charAt(0)}</div>
+                        <div>
+                            <div style="font-weight:600;">${r.name}</div>
+                            <div style="font-size:12px; color:var(--text-3);">${r.position} · ${r.dept} · 试用期 ${r.probationStart} ~ ${r.probationEnd}</div>
+                        </div>
+                    </div>
+                    <div class="form-grid">
+                        <div class="form-group"><label>工作业绩 (40%)</label><input type="number" id="r_work" min="0" max="100" value="85" /></div>
+                        <div class="form-group"><label>工作态度 (30%)</label><input type="number" id="r_att" min="0" max="100" value="90" /></div>
+                        <div class="form-group"><label>综合能力 (30%)</label><input type="number" id="r_abi" min="0" max="100" value="80" /></div>
+                        <div class="form-group"><label>评审日期</label><input type="date" id="r_date" value="${formatDate(new Date())}" /></div>
+                        <div class="form-group full"><label>评审结论 *</label><select id="r_result">
+                            <option>提前转正</option>
+                            <option>正常转正</option>
+                            <option>延长试用期</option>
+                            <option>不予转正</option>
+                        </select></div>
+                        <div class="form-group full"><label>评审意见</label><textarea id="r_comment" rows="3" placeholder="综合评价、改进建议..."></textarea></div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-ghost" onclick="closeModal('globalModal')">取消</button>
+                    <button class="btn btn-primary" onclick="confirmReview('${r.id}')">提交评审</button>
+                </div>
+            `, 'lg');
+        }
+
+        function confirmReview(id) {
+            const r = data.reviews.find(x => x.id === id);
+            r.workScore = parseInt($('#r_work').value);
+            r.attitudeScore = parseInt($('#r_att').value);
+            r.abilityScore = parseInt($('#r_abi').value);
+            r.reviewDate = $('#r_date').value;
+            r.result = $('#r_result').value;
+            r.comment = $('#r_comment').value;
+            r.status = '已通过';
+            // 如果是正式转正,更新员工状态
+            const emp = HRM.data.employees.find(e => e.name === r.name);
+            if (emp && (r.result === '提前转正' || r.result === '正常转正')) {
+                emp.status = '在职';
+                emp.type = '正式';
+            }
+            // 加待办
+            HRM.data.todos.unshift({
+                id: genId('TD'),
+                title: `${r.name} 转正结果通知与薪资调整`,
+                due: r.reviewDate,
+                priority: 'high', category: '转正', completed: false
+            });
+            saveData();
+            closeModal('globalModal');
+            toast(`已提交 ${r.name} 的转正评审`, 'success');
+            renderTable();
+        }
+
+        function viewReview(id) {
+            const r = data.reviews.find(x => x.id === id);
+            const total = r.workScore*0.4 + r.attitudeScore*0.3 + r.abilityScore*0.3;
+            showModal(`
+                <div class="modal-header"><div class="modal-title">评审详情 - ${r.name}</div><span class="modal-close" onclick="closeModal('globalModal')">×</span></div>
+                <div class="modal-body">
+                    <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; margin-bottom:18px;">
+                        <div style="text-align:center; padding:14px; background:rgba(46,204,113,0.1); border-radius:var(--radius);">
+                            <div style="font-size:24px; font-weight:700; color:var(--success);">${r.workScore}</div>
+                            <div style="font-size:12px; color:var(--text-3);">工作业绩 (40%)</div>
+                        </div>
+                        <div style="text-align:center; padding:14px; background:rgba(212,168,87,0.1); border-radius:var(--radius);">
+                            <div style="font-size:24px; font-weight:700; color:var(--accent-dark);">${r.attitudeScore}</div>
+                            <div style="font-size:12px; color:var(--text-3);">工作态度 (30%)</div>
+                        </div>
+                        <div style="text-align:center; padding:14px; background:rgba(52,152,219,0.1); border-radius:var(--radius);">
+                            <div style="font-size:24px; font-weight:700; color:var(--info);">${r.abilityScore}</div>
+                            <div style="font-size:12px; color:var(--text-3);">综合能力 (30%)</div>
+                        </div>
+                    </div>
+                    <div style="text-align:center; padding:18px; background:linear-gradient(135deg, var(--primary), var(--primary-light)); color:white; border-radius:var(--radius); margin-bottom:18px;">
+                        <div style="font-size:11px; opacity:0.85;">综合总分</div>
+                        <div style="font-size:36px; font-weight:700; color:var(--accent-light);">${total.toFixed(1)}</div>
+                        <div style="margin-top:8px;"><span class="tag tag-success">${r.result}</span></div>
+                    </div>
+                    <div style="font-size:13px; line-height:1.8;">
+                        <p><strong>评审日期:</strong>${r.reviewDate}</p>
+                        <p><strong>评审意见:</strong></p>
+                        <p style="background:var(--bg-1); padding:12px; border-radius:var(--radius); color:var(--text-2);">${r.comment || '无'}</p>
+                    </div>
+                </div>
+                <div class="modal-footer"><button class="btn btn-primary" onclick="closeModal('globalModal')">关闭</button></div>
+            `);
+        }
+
+        function openAdd() {
+            const candidates = data.employees.filter(e => e.status === '试用期');
+            showModal(`
+                <div class="modal-header"><div class="modal-title">发起转正评审</div><span class="modal-close" onclick="closeModal('globalModal')">×</span></div>
+                <div class="modal-body">
+                    <div class="form-grid">
+                        <div class="form-group"><label>选择员工 *</label><select id="rv_name">${candidates.map(e=>`<option>${e.name}</option>`).join('')}</select></div>
+                        <div class="form-group"><label>部门</label><input id="rv_dept" readonly /></div>
+                        <div class="form-group"><label>职位</label><input id="rv_pos" readonly /></div>
+                        <div class="form-group"><label>试用期起始</label><input type="date" id="rv_start" /></div>
+                        <div class="form-group"><label>试用期结束</label><input type="date" id="rv_end" /></div>
+                        <div class="form-group"><label>计划评审日期</label><input type="date" id="rv_date" /></div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-ghost" onclick="closeModal('globalModal')">取消</button>
+                    <button class="btn btn-primary" onclick="confirmAdd()">发起</button>
+                </div>
+            `);
+            // 自动填充
+            const updateInfo = () => {
+                const c = candidates.find(e => e.name === $('#rv_name').value);
+                if (c) {
+                    $('#rv_dept').value = c.dept;
+                    $('#rv_pos').value = c.position;
+                    $('#rv_start').value = c.hireDate;
+                    const end = new Date(c.hireDate);
+                    end.setMonth(end.getMonth() + 6);
+                    $('#rv_end').value = formatDate(end);
+                    const review = new Date(end);
+                    review.setDate(review.getDate() - 4);
+                    $('#rv_date').value = formatDate(review);
+                }
+            };
+            $('#rv_name').addEventListener('change', updateInfo);
+            updateInfo();
+        }
+
+        function confirmAdd() {
+            const name = $('#rv_name').value;
+            const c = data.employees.find(e => e.name === name);
+            const r = {
+                id: 'R' + String(Date.now()).slice(-5),
+                name, dept: c.dept, position: c.position,
+                probationStart: $('#rv_start').value,
+                probationEnd: $('#rv_end').value,
+                reviewDate: $('#rv_date').value,
+                status: '待审核',
+                workScore: null, attitudeScore: null, abilityScore: null,
+                result: '', comment: ''
+            };
+            HRM.data.reviews.unshift(r);
+            HRM.data.todos.unshift({
+                id: genId('TD'),
+                title: `${name} 转正评审准备`,
+                due: r.reviewDate,
+                priority: 'high', category: '转正', completed: false
+            });
+            saveData();
+            closeModal('globalModal');
+            toast('已发起转正评审', 'success');
+            renderTable();
+        }
+
+        renderTable();
+    </script>
+</body>
+</html>

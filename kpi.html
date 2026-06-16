@@ -1,0 +1,220 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>绩效考核 - 布瑞尼教育HRM系统</title>
+    <link rel="stylesheet" href="/css/main.css" />
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+</head>
+<body>
+    <div id="app"></div>
+    <script src="/js/common.js"></script>
+    <script src="/js/charts.js"></script>
+    <script>
+        if (!sessionStorage.getItem('hrm_logged_in')) window.location.href = 'login.html';
+        renderLayout('kpi', '绩效考核', '目标设定 · 业绩评估 · 等级评定');
+
+        const data = HRM.data;
+
+        $('#pageContent').innerHTML = `
+            <div class="stat-grid">
+                <div class="stat-card blue"><div class="stat-label">参与考核</div><div class="stat-value">${[...new Set(data.kpis.map(k=>k.name))].length}</div><div class="stat-meta">人</div></div>
+                <div class="stat-card green"><div class="stat-label">A级 (优秀)</div><div class="stat-value">${data.kpis.filter(k=>k.rank==='A').length}</div><div class="stat-meta">${Math.round(data.kpis.filter(k=>k.rank==='A').length/data.kpis.length*100)}%</div></div>
+                <div class="stat-card orange"><div class="stat-label">B级 (合格)</div><div class="stat-value">${data.kpis.filter(k=>k.rank==='B').length}</div><div class="stat-meta">${Math.round(data.kpis.filter(k=>k.rank==='B').length/data.kpis.length*100)}%</div></div>
+                <div class="stat-card red"><div class="stat-label">C/D级 (待改进)</div><div class="stat-value">${data.kpis.filter(k=>k.rank==='C'||k.rank==='D').length}</div><div class="stat-meta">需关注</div></div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-bottom:18px;">
+                <div class="card">
+                    <div class="card-header"><div class="card-title">员工绩效排名</div></div>
+                    <div id="chartKpi" style="height:300px;"></div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><div class="card-title">等级分布</div></div>
+                    <div id="chartRank" style="height:300px;"></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">考核明细</div>
+                    <div class="card-actions">
+                        <button class="btn btn-primary btn-sm" onclick="openAdd()">+ 新增考核</button>
+                    </div>
+                </div>
+
+                <div class="toolbar">
+                    <div class="toolbar-left">
+                        <div class="search-box"><input type="text" id="searchKw" placeholder="搜索员工" oninput="renderTable()" /></div>
+                        <select class="filter-select" id="filterPeriod" onchange="renderTable()">
+                            <option value="">全部周期</option>
+                            <option>2026年Q1</option>
+                            <option>2026年Q2</option>
+                        </select>
+                        <select class="filter-select" id="filterRank" onchange="renderTable()">
+                            <option value="">全部等级</option>
+                            <option value="A">A级</option>
+                            <option value="B">B级</option>
+                            <option value="C">C级</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr><th>员工</th><th>部门</th><th>考核周期</th><th>目标值</th><th>实际值</th><th>完成率</th><th>得分</th><th>等级</th><th width="100">操作</th></tr>
+                        </thead>
+                        <tbody id="kpiTbody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div style="margin-top:18px;" class="card">
+                <div class="card-header"><div class="card-title">考核维度与权重</div></div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px;">
+                    ${[
+                        {label:'业绩达成', weight:50, color:'#1a2b5c', desc:'KPI完成率、客户转化、业绩指标'},
+                        {label:'客户满意度', weight:20, color:'#d4a857', desc:'客户评价、续费推荐'},
+                        {label:'专业能力', weight:15, color:'#3498db', desc:'业务技能、专业认证、培训成果'},
+                        {label:'协作与文化', weight:10, color:'#2ecc71', desc:'团队协作、文化践行度'},
+                        {label:'价值观匹配', weight:5, color:'#9b59b6', desc:'诚信、客户第一'},
+                    ].map(d => `
+                        <div style="padding:18px; border:1px solid var(--border); border-radius:var(--radius); text-align:center;">
+                            <div style="font-size:32px; font-weight:700; color:${d.color};">${d.weight}%</div>
+                            <div style="font-size:13px; font-weight:600; margin:6px 0 4px;">${d.label}</div>
+                            <div style="font-size:11px; color:var(--text-3); line-height:1.5;">${d.desc}</div>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+        `;
+
+        Charts.init('chartKpi', Charts.kpiBar(data.kpis));
+
+        const rankCount = {};
+        ['A','B','C','D'].forEach(r => rankCount[r] = data.kpis.filter(k=>k.rank===r).length);
+        Charts.init('chartRank', {
+            tooltip: { trigger: 'item' },
+            legend: { bottom: 0 },
+            series: [{
+                type: 'pie',
+                radius: ['45%', '70%'],
+                itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
+                label: { formatter: '{b}\n{c}次' },
+                data: [
+                    { name: 'A级', value: rankCount.A, itemStyle: { color: '#2ecc71' } },
+                    { name: 'B级', value: rankCount.B, itemStyle: { color: '#d4a857' } },
+                    { name: 'C级', value: rankCount.C, itemStyle: { color: '#f39c12' } },
+                    { name: 'D级', value: rankCount.D, itemStyle: { color: '#e74c3c' } },
+                ]
+            }]
+        });
+
+        function renderTable() {
+            const kw = $('#searchKw').value.toLowerCase();
+            const period = $('#filterPeriod').value;
+            const rank = $('#filterRank').value;
+            const filtered = data.kpis.filter(k => {
+                if (kw && !k.name.toLowerCase().includes(kw)) return false;
+                if (period && k.period !== period) return false;
+                if (rank && k.rank !== rank) return false;
+                return true;
+            });
+            $('#kpiTbody').innerHTML = filtered.length === 0
+                ? '<tr><td colspan="9"><div class="empty"><div class="empty-icon">📊</div>暂无考核记录</div></td></tr>'
+                : filtered.map(k => `
+                    <tr>
+                        <td><strong>${k.name}</strong></td>
+                        <td>${k.dept}</td>
+                        <td>${k.period}</td>
+                        <td>${k.target}</td>
+                        <td>${k.actual}</td>
+                        <td><strong style="color:${k.achievement>=100?'var(--success)':k.achievement>=80?'var(--accent-dark)':'var(--danger)'};">${k.achievement}%</strong></td>
+                        <td><strong style="color:var(--primary); font-size:16px;">${k.score}</strong></td>
+                        <td><span class="tag ${k.rank==='A'?'tag-success':k.rank==='B'?'tag-accent':k.rank==='C'?'tag-warning':'tag-danger'}">${k.rank} 级</span></td>
+                        <td><button class="btn btn-ghost btn-sm" onclick="viewKpi('${k.id}')">查看</button></td>
+                    </tr>
+                `).join('');
+        }
+
+        function viewKpi(id) {
+            const k = data.kpis.find(x => x.id === id);
+            showModal(`
+                <div class="modal-header"><div class="modal-title">考核详情 - ${k.name} · ${k.period}</div><span class="modal-close" onclick="closeModal('globalModal')">×</span></div>
+                <div class="modal-body">
+                    <div style="text-align:center; padding:24px; background:linear-gradient(135deg, var(--primary), var(--primary-light)); color:white; border-radius:var(--radius); margin-bottom:20px;">
+                        <div style="font-size:11px; opacity:0.85;">综合得分</div>
+                        <div style="font-size:48px; font-weight:700; color:var(--accent-light);">${k.score}<span style="font-size:18px; opacity:0.85;"> 分</span></div>
+                        <div style="margin-top:8px;"><span class="tag tag-success" style="background:white; color:var(--primary);">${k.rank} 级</span></div>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+                        <div><div style="font-size:11px;color:var(--text-3);">部门</div><div style="font-weight:500;">${k.dept}</div></div>
+                        <div><div style="font-size:11px;color:var(--text-3);">考核周期</div><div style="font-weight:500;">${k.period}</div></div>
+                        <div><div style="font-size:11px;color:var(--text-3);">目标值</div><div style="font-weight:500;">${k.target}</div></div>
+                        <div><div style="font-size:11px;color:var(--text-3);">实际值</div><div style="font-weight:500;">${k.actual}</div></div>
+                        <div style="grid-column:1/-1;"><div style="font-size:11px;color:var(--text-3);">完成率</div>
+                            <div style="background:var(--bg-1); height:10px; border-radius:5px; overflow:hidden; margin-top:6px;">
+                                <div style="background:linear-gradient(90deg, var(--primary), var(--accent)); height:100%; width:${Math.min(k.achievement,150)}%;"></div>
+                            </div>
+                            <div style="font-weight:600; margin-top:6px; color:${k.achievement>=100?'var(--success)':'var(--danger)'};">${k.achievement}%</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer"><button class="btn btn-primary" onclick="closeModal('globalModal')">关闭</button></div>
+            `);
+        }
+
+        function openAdd() {
+            showModal(`
+                <div class="modal-header"><div class="modal-title">新增考核</div><span class="modal-close" onclick="closeModal('globalModal')">×</span></div>
+                <div class="modal-body">
+                    <div class="form-grid">
+                        <div class="form-group"><label>员工</label><select id="k_name">${data.employees.map(e=>`<option>${e.name}</option>`).join('')}</select></div>
+                        <div class="form-group"><label>考核周期</label><select id="k_period"><option>2026年Q1</option><option>2026年Q2</option><option>2026年Q3</option><option>2026年Q4</option></select></div>
+                        <div class="form-group"><label>目标值</label><input type="number" id="k_target" value="30" /></div>
+                        <div class="form-group"><label>实际值</label><input type="number" id="k_actual" value="30" /></div>
+                        <div class="form-group"><label>得分</label><input type="number" id="k_score" value="85" min="0" max="100" /></div>
+                        <div class="form-group"><label>等级</label><select id="k_rank"><option>A</option><option>B</option><option>C</option><option>D</option></select></div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-ghost" onclick="closeModal('globalModal')">取消</button>
+                    <button class="btn btn-primary" onclick="confirmAdd()">添加</button>
+                </div>
+            `);
+            const fillDept = () => {
+                const emp = data.employees.find(e => e.name === $('#k_name').value);
+                $('#k_dept').value = emp ? emp.dept : '';
+            };
+            $('#k_name').addEventListener('change', fillDept);
+            fillDept();
+        }
+
+        function confirmAdd() {
+            const name = $('#k_name').value;
+            const emp = data.employees.find(e => e.name === name);
+            const target = parseInt($('#k_target').value);
+            const actual = parseInt($('#k_actual').value);
+            const k = {
+                id: 'K' + String(Date.now()).slice(-5),
+                name,
+                dept: emp ? emp.dept : '',
+                period: $('#k_period').value,
+                target, actual,
+                achievement: Math.round(actual/target*100),
+                score: parseInt($('#k_score').value),
+                rank: $('#k_rank').value
+            };
+            HRM.data.kpis.unshift(k);
+            saveData();
+            closeModal('globalModal');
+            toast('考核已添加', 'success');
+            renderTable();
+        }
+
+        renderTable();
+    </script>
+</body>
+</html>

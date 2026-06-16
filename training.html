@@ -1,0 +1,248 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>入职培训 - 布瑞尼教育HRM系统</title>
+    <link rel="stylesheet" href="/css/main.css" />
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+</head>
+<body>
+    <div id="app"></div>
+    <script src="/js/common.js"></script>
+    <script src="/js/charts.js"></script>
+    <script>
+        if (!sessionStorage.getItem('hrm_logged_in')) window.location.href = 'login.html';
+        renderLayout('training', '入职培训', '培训计划 · 培训记录 · 培训评估');
+
+        const data = HRM.data;
+
+        $('#pageContent').innerHTML = `
+            <div class="stat-grid">
+                <div class="stat-card blue"><div class="stat-label">本年度培训</div><div class="stat-value">${data.trainings.length}</div><div class="stat-meta">含已完成+待安排</div></div>
+                <div class="stat-card green"><div class="stat-label">已完成</div><div class="stat-value">${data.trainings.filter(t=>t.status==='已完成').length}</div><div class="stat-meta">完成率 ${Math.round(data.trainings.filter(t=>t.status==='已完成').length/data.trainings.length*100)}%</div></div>
+                <div class="stat-card orange"><div class="stat-label">待安排</div><div class="stat-value">${data.trainings.filter(t=>t.status==='待安排').length}</div><div class="stat-meta">需尽快安排</div></div>
+                <div class="stat-card"><div class="stat-label">平均分</div><div class="stat-value">${Math.round(data.trainings.filter(t=>t.score).reduce((s,t)=>s+t.score,0)/data.trainings.filter(t=>t.score).length)}</div><div class="stat-meta">分 (满分100)</div></div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-bottom:18px;">
+                <div class="card">
+                    <div class="card-header"><div class="card-title">培训成绩分布</div></div>
+                    <div id="chartScore" style="height:240px;"></div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><div class="card-title">培训类型占比</div></div>
+                    <div id="chartType" style="height:240px;"></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">培训记录</div>
+                    <div class="card-actions">
+                        <button class="btn btn-primary btn-sm" onclick="openAdd()">+ 新增培训</button>
+                    </div>
+                </div>
+
+                <div class="toolbar">
+                    <div class="toolbar-left">
+                        <div class="search-box"><input type="text" id="searchKw" placeholder="搜索员工/培训主题" oninput="renderTable()" /></div>
+                        <select class="filter-select" id="filterStatus" onchange="renderTable()">
+                            <option value="">全部状态</option>
+                            <option>已完成</option>
+                            <option>待安排</option>
+                            <option>进行中</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr><th>员工</th><th>培训主题</th><th>培训内容</th><th>培训日期</th><th>时长</th><th>成绩</th><th>状态</th><th width="180">操作</th></tr>
+                        </thead>
+                        <tbody id="trainTbody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div style="margin-top:18px;" class="card">
+                <div class="card-header"><div class="card-title">标准培训体系</div></div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px;">
+                    ${[
+                        {icon:'🏢', title:'公司文化与制度', desc:'了解公司发展史、企业文化、规章制度、福利政策', day:'入职D1'},
+                        {icon:'🎓', title:'业务知识培训', desc:'留学申请流程、各国学校特点、专业匹配方法', day:'入职D2-3'},
+                        {icon:'💼', title:'岗位技能培训', desc:'顾问/文书/市场等岗位专业技能培训', day:'入职D4-7'},
+                        {icon:'🤝', title:'客户沟通技巧', desc:'咨询技巧、需求挖掘、异议处理、客户维护', day:'入职D8-10'},
+                        {icon:'📊', title:'系统操作培训', desc:'CRM系统、办公系统、内部协作平台使用', day:'入职D5'},
+                        {icon:'⚖️', title:'合规与法务', desc:'留学行业法规、合同法、消费者权益保护', day:'入职D11'},
+                    ].map(t => `
+                        <div style="padding:18px; border:1px solid var(--border); border-radius:var(--radius); transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
+                            <div style="font-size:28px; margin-bottom:8px;">${t.icon}</div>
+                            <div style="font-size:14px; font-weight:600; color:var(--text-1); margin-bottom:4px;">${t.title}</div>
+                            <div style="font-size:12px; color:var(--text-3); line-height:1.5;">${t.desc}</div>
+                            <div style="margin-top:10px; font-size:11px; color:var(--accent-dark); font-weight:500;">⏰ ${t.day}</div>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+        `;
+
+        // 培训成绩分布
+        const scoreRanges = { '90-100': 0, '80-89': 0, '70-79': 0, '60-69': 0 };
+        data.trainings.filter(t=>t.score).forEach(t => {
+            if (t.score >= 90) scoreRanges['90-100']++;
+            else if (t.score >= 80) scoreRanges['80-89']++;
+            else if (t.score >= 70) scoreRanges['70-79']++;
+            else scoreRanges['60-69']++;
+        });
+        Charts.init('chartScore', {
+            tooltip: { trigger: 'axis' },
+            grid: { left: 40, right: 20, top: 20, bottom: 30 },
+            xAxis: { type: 'category', data: Object.keys(scoreRanges) },
+            yAxis: { type: 'value' },
+            series: [{
+                type: 'bar',
+                data: Object.values(scoreRanges),
+                itemStyle: { color: '#d4a857', borderRadius: [4, 4, 0, 0] },
+                barWidth: 30
+            }]
+        });
+
+        // 培训类型
+        const typeCount = {};
+        data.trainings.forEach(t => {
+            const cat = t.title.includes('入职') ? '入职培训' : t.title.includes('业务') ? '业务培训' : '技能培训';
+            typeCount[cat] = (typeCount[cat] || 0) + 1;
+        });
+        Charts.init('chartType', {
+            tooltip: { trigger: 'item' },
+            series: [{
+                type: 'pie',
+                radius: ['40%', '70%'],
+                itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
+                label: { formatter: '{b}\n{c}次' },
+                data: Object.entries(typeCount).map(([k,v])=>({name:k, value:v}))
+            }]
+        });
+
+        function renderTable() {
+            const kw = $('#searchKw').value.toLowerCase();
+            const status = $('#filterStatus').value;
+            const filtered = data.trainings.filter(t => {
+                if (kw && !t.name.toLowerCase().includes(kw) && !t.title.toLowerCase().includes(kw)) return false;
+                if (status && t.status !== status) return false;
+                return true;
+            });
+            $('#trainTbody').innerHTML = filtered.length === 0
+                ? '<tr><td colspan="8"><div class="empty"><div class="empty-icon">📚</div>暂无培训记录</div></td></tr>'
+                : filtered.map(t => `
+                    <tr>
+                        <td><strong>${t.name}</strong></td>
+                        <td>${t.title}</td>
+                        <td style="font-size:12px; color:var(--text-3);">${t.content}</td>
+                        <td>${t.date}</td>
+                        <td>${t.duration}</td>
+                        <td>${t.score ? `<strong style="color:${t.score>=90?'var(--success)':t.score>=80?'var(--accent-dark)':'var(--warning)'};">${t.score}分</strong>` : '-'}</td>
+                        <td><span class="tag ${t.status==='已完成'?'tag-success':'tag-warning'}">${t.status}</span></td>
+                        <td>
+                            ${t.status==='待安排' ? `<button class="btn btn-primary btn-sm" onclick="completeTrain('${t.id}')">完成评分</button>` : `<button class="btn btn-ghost btn-sm" onclick="viewTrain('${t.id}')">查看</button>`}
+                        </td>
+                    </tr>
+                `).join('');
+        }
+
+        function completeTrain(id) {
+            const t = data.trainings.find(x => x.id === id);
+            showModal(`
+                <div class="modal-header"><div class="modal-title">完成培训评分 - ${t.name}</div><span class="modal-close" onclick="closeModal('globalModal')">×</span></div>
+                <div class="modal-body">
+                    <div class="form-grid">
+                        <div class="form-group"><label>培训主题</label><input value="${t.title}" readonly /></div>
+                        <div class="form-group"><label>员工</label><input value="${t.name}" readonly /></div>
+                        <div class="form-group"><label>完成日期</label><input type="date" id="t_date" value="${formatDate(new Date())}" /></div>
+                        <div class="form-group"><label>培训成绩 (0-100)</label><input type="number" id="t_score" value="85" min="0" max="100" /></div>
+                        <div class="form-group full"><label>评语</label><textarea id="t_comment" rows="3" placeholder="对培训效果的评估..."></textarea></div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-ghost" onclick="closeModal('globalModal')">取消</button>
+                    <button class="btn btn-primary" onclick="confirmComplete('${t.id}')">提交</button>
+                </div>
+            `);
+        }
+
+        function confirmComplete(id) {
+            const t = data.trainings.find(x => x.id === id);
+            t.date = $('#t_date').value;
+            t.score = parseInt($('#t_score').value);
+            t.status = '已完成';
+            saveData();
+            closeModal('globalModal');
+            toast('培训评分已提交', 'success');
+            renderTable();
+        }
+
+        function viewTrain(id) {
+            const t = data.trainings.find(x => x.id === id);
+            showModal(`
+                <div class="modal-header"><div class="modal-title">培训详情</div><span class="modal-close" onclick="closeModal('globalModal')">×</span></div>
+                <div class="modal-body">
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+                        <div><div style="font-size:11px;color:var(--text-3);">员工</div><div style="font-weight:500;">${t.name}</div></div>
+                        <div><div style="font-size:11px;color:var(--text-3);">培训主题</div><div style="font-weight:500;">${t.title}</div></div>
+                        <div><div style="font-size:11px;color:var(--text-3);">培训日期</div><div style="font-weight:500;">${t.date}</div></div>
+                        <div><div style="font-size:11px;color:var(--text-3);">培训时长</div><div style="font-weight:500;">${t.duration}</div></div>
+                        <div><div style="font-size:11px;color:var(--text-3);">成绩</div><div style="font-weight:500; color:var(--accent-dark); font-size:18px;">${t.score || '-'} 分</div></div>
+                        <div><div style="font-size:11px;color:var(--text-3);">状态</div><div><span class="tag ${t.status==='已完成'?'tag-success':'tag-warning'}">${t.status}</span></div></div>
+                        <div style="grid-column:1/-1;"><div style="font-size:11px;color:var(--text-3);">培训内容</div><div style="font-weight:500;">${t.content}</div></div>
+                    </div>
+                </div>
+                <div class="modal-footer"><button class="btn btn-primary" onclick="closeModal('globalModal')">关闭</button></div>
+            `);
+        }
+
+        function openAdd() {
+            showModal(`
+                <div class="modal-header"><div class="modal-title">新增培训</div><span class="modal-close" onclick="closeModal('globalModal')">×</span></div>
+                <div class="modal-body">
+                    <div class="form-grid">
+                        <div class="form-group"><label>员工姓名 *</label><input id="tr_name" /></div>
+                        <div class="form-group"><label>培训主题 *</label><input id="tr_title" placeholder="如:留学业务专业培训" /></div>
+                        <div class="form-group"><label>培训日期</label><input type="date" id="tr_date" /></div>
+                        <div class="form-group"><label>培训时长</label><input id="tr_duration" placeholder="如:3天" /></div>
+                        <div class="form-group full"><label>培训内容</label><textarea id="tr_content" rows="2"></textarea></div>
+                        <div class="form-group"><label>状态</label><select id="tr_status"><option>待安排</option><option>已完成</option></select></div>
+                        <div class="form-group"><label>成绩</label><input type="number" id="tr_score" placeholder="0-100" /></div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-ghost" onclick="closeModal('globalModal')">取消</button>
+                    <button class="btn btn-primary" onclick="confirmAdd()">添加</button>
+                </div>
+            `);
+        }
+
+        function confirmAdd() {
+            const t = {
+                id: 'T' + String(Date.now()).slice(-5),
+                name: $('#tr_name').value,
+                title: $('#tr_title').value,
+                date: $('#tr_date').value || formatDate(new Date()),
+                duration: $('#tr_duration').value,
+                content: $('#tr_content').value,
+                status: $('#tr_status').value,
+                score: parseInt($('#tr_score').value) || null
+            };
+            if (!t.name || !t.title) { toast('请填写姓名和主题', 'warning'); return; }
+            HRM.data.trainings.unshift(t);
+            saveData();
+            closeModal('globalModal');
+            toast('培训已添加', 'success');
+            renderTable();
+        }
+
+        renderTable();
+    </script>
+</body>
+</html>
