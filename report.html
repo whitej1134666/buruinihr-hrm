@@ -104,11 +104,15 @@
                     <div style="margin-top:18px; padding:16px; background:var(--bg-1); border-radius:var(--radius); border-left:4px solid var(--accent);">
                         <div style="font-size:13px; font-weight:600; margin-bottom:8px;">📌 月度核心结论</div>
                         <div style="font-size:13px; color:var(--text-2); line-height:1.8;">
-                            本月公司人员规模稳步增长,月初在职 <strong>${stats.startHeadcount}</strong> 人,月末增至 <strong>${stats.endHeadcount}</strong> 人,净增 <strong>${stats.netAdd}</strong> 人。
-                            招聘端表现活跃,共收到简历 <strong>${stats.resumes}</strong> 份,组织面试 <strong>${stats.interviews}</strong> 场,入职 <strong>${stats.newHires}</strong> 人;
-                            培训方面共开展 <strong>${stats.trainings}</strong> 场培训,参训 <strong>${stats.trainees}</strong> 人次;
-                            转正评审 <strong>${stats.reviews}</strong> 人,通过率 <strong>${stats.passRate}%</strong>;
-                            Q2绩效考核已启动,本月完成 <strong>${stats.kpiCount}</strong> 人次评定。
+                            ${stats.endHeadcount === 0 && stats.resumes === 0 ? `
+                                <span style="color:var(--text-3);">暂无业务数据。请先在系统中录入员工信息、候选人信息、培训记录等,生成可视化月报。</span>
+                            ` : `
+                                本月月末在职 <strong>${stats.endHeadcount}</strong> 人${stats.netAdd !== 0 ? `,本月新增 <strong>${stats.netAdd}</strong> 人` : ''}。
+                                招聘端${stats.resumes > 0 ? `共收到简历 <strong>${stats.resumes}</strong> 份,组织面试 <strong>${stats.interviews}</strong> 场,入职 <strong>${stats.newHires}</strong> 人` : '暂无招聘数据'};
+                                ${stats.trainings > 0 ? `培训方面开展 <strong>${stats.trainings}</strong> 场培训,参训 <strong>${stats.trainees}</strong> 人次;` : ''}
+                                ${stats.reviews > 0 ? `转正评审 <strong>${stats.reviews}</strong> 人,通过率 <strong>${stats.passRate}%</strong>;` : ''}
+                                ${stats.kpiCount > 0 ? `本月完成 <strong>${stats.kpiCount}</strong> 人次绩效考核。` : ''}
+                            `}
                         </div>
                     </div>
                 </div>
@@ -126,11 +130,11 @@
                                 <tr><th>指标</th><th>本月数据</th><th>上月数据</th><th>环比</th><th>趋势</th></tr>
                             </thead>
                             <tbody>
-                                <tr><td>收到简历</td><td><strong>${stats.resumes}</strong> 份</td><td>48 份</td><td>+${stats.resumes-48}</td><td><span class="tag tag-success">↑ 上升</span></td></tr>
-                                <tr><td>初筛通过</td><td><strong>${stats.screened}</strong> 人</td><td>20 人</td><td>+${stats.screened-20}</td><td><span class="tag tag-success">↑ 上升</span></td></tr>
-                                <tr><td>组织面试</td><td><strong>${stats.interviews}</strong> 场</td><td>28 场</td><td>-${28-stats.interviews}</td><td><span class="tag tag-warning">↓ 略降</span></td></tr>
-                                <tr><td>发放Offer</td><td><strong>${stats.offers}</strong> 个</td><td>5 个</td><td>+${stats.offers-5}</td><td><span class="tag tag-success">↑ 上升</span></td></tr>
-                                <tr><td>成功入职</td><td><strong>${stats.newHires}</strong> 人</td><td>3 人</td><td>+${stats.newHires-3}</td><td><span class="tag tag-success">↑ 上升</span></td></tr>
+                                <tr><td>收到简历</td><td><strong>${stats.resumes}</strong> 份</td><td>${stats.prevResumes} 份</td><td>${stats.resumes - stats.prevResumes >= 0 ? '+' : ''}${stats.resumes - stats.prevResumes}</td><td>${stats.trend === '↑ 上升' ? '<span class="tag tag-success">↑ 上升</span>' : stats.trend === '↓ 下降' ? '<span class="tag tag-danger">↓ 下降</span>' : '<span class="tag tag-info">→ 持平</span>'}</td></tr>
+                                <tr><td>初筛通过</td><td><strong>${stats.screened}</strong> 人</td><td>—</td><td>—</td><td><span class="tag tag-info">—</span></td></tr>
+                                <tr><td>组织面试</td><td><strong>${stats.interviews}</strong> 场</td><td>—</td><td>—</td><td><span class="tag tag-info">—</span></td></tr>
+                                <tr><td>发放Offer</td><td><strong>${stats.offers}</strong> 个</td><td>—</td><td>—</td><td><span class="tag tag-info">—</span></td></tr>
+                                <tr><td>成功入职</td><td><strong>${stats.newHires}</strong> 人</td><td>—</td><td>—</td><td><span class="tag tag-info">—</span></td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -143,13 +147,16 @@
                         <div id="chartDept" style="height:280px;"></div>
                         <div id="chartEdu" style="height:280px;"></div>
                     </div>
-                    <div style="margin-top:18px; padding:14px; background:var(--bg-1); border-radius:var(--radius);">
-                        <div style="font-size:13px; font-weight:600; margin-bottom:8px;">💡 结构洞察</div>
-                        <ul style="font-size:12px; color:var(--text-2); line-height:1.8; padding-left:20px;">
-                            <li>留学规划部仍是公司主力部门,占比 <strong>${Math.round(stats.deptData['留学规划部']/stats.endHeadcount*100)}%</strong></li>
-                            <li>硕士及以上学历占比 <strong>${Math.round((data.employees.filter(e=>e.education==='硕士'||e.education==='博士').length)/stats.endHeadcount*100)}%</strong>,团队高学历特征显著</li>
-                            <li>所有员工均有海外留学/工作背景,与公司业务高度契合</li>
-                        </ul>
+<div style="margin-top:18px; padding:14px; background:var(--bg-1); border-radius:var(--radius);">
+                        <div style="font-size:13px; font-weight:600; margin-bottom:8px;">📈 绩效分布说明</div>
+                        <div style="font-size:12px; color:var(--text-2); line-height:1.8;">
+                            ${(stats.rankA + stats.rankB + stats.rankC + stats.rankD) === 0 ? '<span style="color:var(--text-3);">暂无绩效考核数据</span>' : `
+                                A级员工 <strong>${stats.rankA} 人</strong>,
+                                B级 <strong>${stats.rankB} 人</strong>,
+                                C级 <strong>${stats.rankC} 人</strong>${stats.rankD > 0 ? `,D级 <strong>${stats.rankD} 人</strong>` : ''}。
+                                ${stats.rankC > 0 ? '对C级及以下员工建议启动绩效改进计划(PIP)。' : ''}
+                            `}
+                        </div>
                     </div>
                 </div>
 
@@ -201,20 +208,13 @@
                         <div style="padding:18px; background:rgba(231,76,60,0.05); border-radius:var(--radius); border-left:4px solid var(--danger);">
                             <div style="font-size:14px; font-weight:600; color:var(--danger); margin-bottom:12px;">⚠️ 本月问题</div>
                             <ol style="font-size:12px; color:var(--text-2); line-height:1.9; padding-left:20px;">
-                                <li>文案部人才缺口较大,本月仅入职1人,需求紧迫</li>
-                                <li>部分新员工试用期适应期较长,需加强导师机制</li>
-                                <li>Q1有2位员工绩效达成率低于80%,已约谈辅导</li>
-                                <li>员工对培训满意度反馈渠道不够顺畅</li>
+                                <li style="color:var(--text-3);">请编辑此处补充本月发现的问题...</li>
                             </ol>
                         </div>
                         <div style="padding:18px; background:rgba(46,204,113,0.05); border-radius:var(--radius); border-left:4px solid var(--success);">
                             <div style="font-size:14px; font-weight:600; color:var(--success); margin-bottom:12px;">🎯 下月规划</div>
                             <ol style="font-size:12px; color:var(--text-2); line-height:1.9; padding-left:20px;">
-                                <li>启动Q3校园招聘,重点招聘留学顾问、文书岗位</li>
-                                <li>完善新员工导师制,延长试用期跟踪辅导</li>
-                                <li>开展留学业务深度培训,提升专业能力</li>
-                                <li>推进员工团建活动,提升团队凝聚力</li>
-                                <li>梳理并优化绩效考核指标体系</li>
+                                <li style="color:var(--text-3);">请编辑此处补充下月工作计划...</li>
                             </ol>
                         </div>
                     </div>
@@ -229,80 +229,100 @@
             // 初始化月报图表
             setTimeout(() => {
                 // 招聘漏斗 - 本月数据
-                Charts.init('chartFunnel', {
-                    tooltip: { trigger: 'item', formatter: '{b}: {c}人' },
-                    series: [{
-                        type: 'funnel',
-                        left: '10%', right: '10%', top: 20, bottom: 20,
-                        sort: 'descending', gap: 4,
-                        label: { show: true, position: 'inside', formatter: '{b}\n{c}人', color: '#fff', fontWeight: 600 },
-                        itemStyle: { borderColor: '#fff', borderWidth: 2 },
-                        data: [
-                            { name: '收到简历', value: stats.resumes, itemStyle: { color: '#1a2b5c' } },
-                            { name: '初筛通过', value: stats.screened, itemStyle: { color: '#3498db' } },
-                            { name: '面试通过', value: stats.interviewPass, itemStyle: { color: '#d4a857' } },
-                            { name: '发放Offer', value: stats.offers, itemStyle: { color: '#f39c12' } },
-                            { name: '成功入职', value: stats.newHires, itemStyle: { color: '#2ecc71' } }
-                        ]
-                    }]
-                });
+                const funnelData = [
+                    { name: '收到简历', value: stats.resumes, itemStyle: { color: '#1a2b5c' } },
+                    { name: '初筛通过', value: stats.screened, itemStyle: { color: '#3498db' } },
+                    { name: '面试通过', value: stats.interviewPass, itemStyle: { color: '#d4a857' } },
+                    { name: '发放Offer', value: stats.offers, itemStyle: { color: '#f39c12' } },
+                    { name: '成功入职', value: stats.newHires, itemStyle: { color: '#2ecc71' } }
+                ].filter(d => d.value > 0);
 
-                // 来源
-                Charts.init('chartSource', {
-                    tooltip: { trigger: 'item' },
-                    series: [{
-                        type: 'pie',
-                        radius: ['40%', '70%'],
-                        itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
-                        label: { formatter: '{b}\n{c}人' },
-                        data: [
-                            { name: '智联招聘', value: 18, itemStyle: { color: '#1a2b5c' } },
-                            { name: 'BOSS直聘', value: 15, itemStyle: { color: '#d4a857' } },
-                            { name: '猎聘', value: 8, itemStyle: { color: '#3498db' } },
-                            { name: '内部推荐', value: 6, itemStyle: { color: '#2ecc71' } },
-                            { name: '官网投递', value: 4, itemStyle: { color: '#f39c12' } }
-                        ]
-                    }]
+                if (funnelData.length === 0) {
+                    document.getElementById('chartFunnel').innerHTML = '<div class="empty"><div class="empty-icon">📊</div>本月暂无招聘数据</div>';
+                } else {
+                    Charts.init('chartFunnel', {
+                        tooltip: { trigger: 'item', formatter: '{b}: {c}人' },
+                        series: [{
+                            type: 'funnel',
+                            left: '10%', right: '10%', top: 20, bottom: 20,
+                            sort: 'descending', gap: 4,
+                            label: { show: true, position: 'inside', formatter: '{b}\n{c}人', color: '#fff', fontWeight: 600 },
+                            itemStyle: { borderColor: '#fff', borderWidth: 2 },
+                            data: funnelData
+                        }]
+                    });
+                }
+
+                // 候选人来源 - 动态
+                const sourceMap = {};
+                (HRM.data.candidates || []).forEach(c => {
+                    sourceMap[c.source] = (sourceMap[c.source] || 0) + 1;
                 });
+                if (Object.keys(sourceMap).length === 0) {
+                    document.getElementById('chartSource').innerHTML = '<div class="empty"><div class="empty-icon">📊</div>暂无候选人数据</div>';
+                } else {
+                    Charts.init('chartSource', {
+                        tooltip: { trigger: 'item' },
+                        series: [{
+                            type: 'pie',
+                            radius: ['40%', '70%'],
+                            itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
+                            label: { formatter: '{b}\n{c}人' },
+                            data: Object.entries(sourceMap).map(([k, v]) => ({ name: k, value: v }))
+                        }]
+                    });
+                }
 
                 // 部门
-                Charts.init('chartDept', {
-                    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-                    grid: { left: 100, right: 30, top: 20, bottom: 30 },
-                    xAxis: { type: 'value' },
-                    yAxis: { type: 'category', data: Object.keys(stats.deptData) },
-                    series: [{
-                        type: 'bar',
-                        data: Object.values(stats.deptData),
-                        itemStyle: {
-                            color: { type: 'linear', x: 0, y: 0, x2: 1, y2: 0,
-                                colorStops: [{ offset: 0, color: '#1a2b5c' }, { offset: 1, color: '#d4a857' }]
+                if (Object.keys(stats.deptData).length === 0) {
+                    document.getElementById('chartDept').innerHTML = '<div class="empty"><div class="empty-icon">📊</div>暂无员工数据</div>';
+                } else {
+                    Charts.init('chartDept', {
+                        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+                        grid: { left: 100, right: 30, top: 20, bottom: 30 },
+                        xAxis: { type: 'value' },
+                        yAxis: { type: 'category', data: Object.keys(stats.deptData) },
+                        series: [{
+                            type: 'bar',
+                            data: Object.values(stats.deptData),
+                            itemStyle: {
+                                color: { type: 'linear', x: 0, y: 0, x2: 1, y2: 0,
+                                    colorStops: [{ offset: 0, color: '#1a2b5c' }, { offset: 1, color: '#d4a857' }]
+                                },
+                                borderRadius: [0, 4, 4, 0]
                             },
-                            borderRadius: [0, 4, 4, 0]
-                        },
-                        barWidth: 20
-                    }]
-                });
+                            barWidth: 20
+                        }]
+                    });
+                }
 
                 // 学历
-                Charts.init('chartEdu', {
-                    tooltip: { trigger: 'item' },
-                    series: [{
-                        type: 'pie',
-                        radius: ['40%', '70%'],
-                        roseType: 'radius',
-                        itemStyle: { borderRadius: 4 },
-                        label: { formatter: '{b}\n{c}人' },
-                        data: [
-                            { name: '博士', value: 1, itemStyle: { color: '#1a2b5c' } },
-                            { name: '硕士', value: 4, itemStyle: { color: '#d4a857' } },
-                            { name: '本科', value: 3, itemStyle: { color: '#3498db' } }
-                        ]
-                    }]
+                const eduMap = {};
+                (HRM.data.employees || []).forEach(e => {
+                    eduMap[e.education] = (eduMap[e.education] || 0) + 1;
                 });
+                if (Object.keys(eduMap).length === 0) {
+                    document.getElementById('chartEdu').innerHTML = '<div class="empty"><div class="empty-icon">📊</div>暂无学历数据</div>';
+                } else {
+                    Charts.init('chartEdu', {
+                        tooltip: { trigger: 'item' },
+                        series: [{
+                            type: 'pie',
+                            radius: ['40%', '70%'],
+                            roseType: 'radius',
+                            itemStyle: { borderRadius: 4 },
+                            label: { formatter: '{b}\n{c}人' },
+                            data: Object.entries(eduMap).map(([k, v]) => ({ name: k, value: v }))
+                        }]
+                    });
+                }
 
                 // 绩效
-                Charts.init('chartKpi', Charts.kpiBar(data.kpis));
+                if ((HRM.data.kpis || []).length === 0) {
+                    document.getElementById('chartKpi').innerHTML = '<div class="empty"><div class="empty-icon">📊</div>暂无绩效数据</div>';
+                } else {
+                    Charts.init('chartKpi', Charts.kpiBar(HRM.data.kpis));
+                }
             }, 100);
 
             toast(`${monthName} 月报已生成`, 'success');
@@ -313,39 +333,97 @@
         }
 
         function calculateMonthStats(month) {
-            // 模拟该月统计数据
+            // 全部从真实数据动态计算
+            const [year, m] = month.split('-');
+            const monthPrefix = `${year}-${m}`;
+            const prevDate = new Date(parseInt(year), parseInt(m) - 2, 1);
+            const prevPrefix = `${prevDate.getFullYear()}-${String(prevDate.getMonth()+1).padStart(2,'0')}`;
+
+            const candidates = HRM.data.candidates || [];
+            const employees = HRM.data.employees || [];
+            const trainings = HRM.data.trainings || [];
+            const reviews = HRM.data.reviews || [];
+            const kpis = HRM.data.kpis || [];
+
+            // 本月数据
+            const monthResumes = candidates.filter(c => c.applyDate && c.applyDate.startsWith(monthPrefix));
+            const monthNewHires = employees.filter(e => e.hireDate && e.hireDate.startsWith(monthPrefix));
+            const monthTrainings = trainings.filter(t => t.date && t.date.startsWith(monthPrefix));
+            const monthReviews = reviews.filter(r => r.reviewDate && r.reviewDate.startsWith(monthPrefix));
+            const monthKpis = kpis.filter(k => k.period && k.period.includes(`${year}年${parseInt(m)}月`));
+
+            // 招聘漏斗
+            const resumes = monthResumes.length;
+            const screened = monthResumes.filter(c => c.stage !== '简历筛选' || resumes > 0).length;
+            const interviews = monthResumes.filter(c => ['一面','二面','offer中','已入职'].includes(c.stage)).length;
+            const interviewPass = monthResumes.filter(c => ['二面','offer中','已入职'].includes(c.stage)).length;
+            const offers = monthResumes.filter(c => ['offer中','已入职'].includes(c.stage)).length;
+            const newHires = monthResumes.filter(c => c.stage === '已入职').length + monthNewHires.length;
+
+            // 上月数据(用于环比)
+            const prevResumes = candidates.filter(c => c.applyDate && c.applyDate.startsWith(prevPrefix)).length;
+
+            // 部门分布
+            const deptData = {};
+            employees.forEach(e => {
+                deptData[e.dept] = (deptData[e.dept] || 0) + 1;
+            });
+
+            // 培训统计
+            const completedTrainings = monthTrainings.filter(t => t.status === '已完成');
+            const trainees = monthTrainings.reduce((sum, t) => sum + (t.attendees || 1), 0);
+            const avgScore = completedTrainings.filter(t => t.score).length > 0
+                ? Math.round(completedTrainings.filter(t => t.score).reduce((s,t)=>s+t.score,0) / completedTrainings.filter(t=>t.score).length)
+                : 0;
+
+            // 转正统计
+            const passedReviews = monthReviews.filter(r => r.status === '已通过');
+            const earlyPass = monthReviews.filter(r => r.result === '提前转正').length;
+            const passRate = monthReviews.length > 0 ? Math.round(passedReviews.length / monthReviews.length * 100) : 0;
+
+            // 绩效等级
+            const kpisOfMonth = monthKpis.length > 0 ? monthKpis : kpis; // 月份为空时显示全部
+            const rankA = kpisOfMonth.filter(k => k.rank === 'A').length;
+            const rankB = kpisOfMonth.filter(k => k.rank === 'B').length;
+            const rankC = kpisOfMonth.filter(k => k.rank === 'C').length;
+            const rankD = kpisOfMonth.filter(k => k.rank === 'D').length;
+
+            // 人员总数
+            const endHeadcount = employees.length;
+            const startHeadcount = endHeadcount - monthNewHires.length;
+
+            // 环比趋势
+            const trend = prevResumes > 0
+                ? (resumes > prevResumes ? '↑ 上升' : resumes < prevResumes ? '↓ 下降' : '→ 持平')
+                : '— 暂无对比';
+            const newHiresTrend = newHires > 0 ? `+${Math.round(newHires / Math.max(endHeadcount, 1) * 100)}%` : '—';
+
             return {
-                startHeadcount: 8,
-                newHires: 5,
-                newHiresTrend: '+25%',
-                departures: 1,
-                turnoverRate: 12.5,
-                endHeadcount: 12,
-                netAdd: 4,
-                resumes: 51,
-                screened: 23,
-                interviews: 23,
-                interviewPass: 9,
-                offers: 6,
-                trainings: 5,
-                trainees: 12,
-                trainFinishRate: 100,
-                avgScore: 88,
-                reviews: 2,
-                passed: 2,
-                earlyPass: 1,
-                passRate: 100,
-                kpiCount: 6,
-                rankA: 2,
-                rankB: 2,
-                rankC: 1,
-                deptData: {
-                    '留学规划部': 5,
-                    '文案部': 2,
-                    '市场部': 1,
-                    '人事部': 1,
-                    '新入职': 3
-                }
+                startHeadcount,
+                newHires,
+                newHiresTrend,
+                departures: 0,  // 系统暂未记录离职,如需可后续扩展
+                turnoverRate: 0,
+                endHeadcount,
+                netAdd: newHires,
+                resumes,
+                screened,
+                interviews,
+                interviewPass,
+                offers,
+                prevResumes,
+                trainings: monthTrainings.length,
+                trainees,
+                trainFinishRate: monthTrainings.length > 0 ? Math.round(completedTrainings.length / monthTrainings.length * 100) : 0,
+                avgScore,
+                reviews: monthReviews.length,
+                passed: passedReviews.length,
+                earlyPass,
+                passRate,
+                kpiCount: monthKpis.length,
+                rankA, rankB, rankC, rankD,
+                deptData,
+                trend
             };
         }
 

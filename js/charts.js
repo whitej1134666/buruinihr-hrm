@@ -60,25 +60,46 @@ const Charts = {
         };
     },
 
-    /* 月度招聘趋势 - 折线图 */
+    /* 月度招聘趋势 - 折线图(根据候选人数据动态生成) */
     monthlyRecruit() {
+        // 从全局数据动态统计
+        const candidates = (window.HRM && HRM.data && HRM.data.candidates) || [];
+        const employees = (window.HRM && HRM.data && HRM.data.employees) || [];
+
+        // 按月分组(近6个月)
+        const now = new Date();
+        const months = [];
+        const monthLabels = [];
+        for (let i = 5; i >= 0; i--) {
+            const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+            months.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`);
+            monthLabels.push(`${d.getMonth()+1}月`);
+        }
+
+        const resumeCount = months.map(m => candidates.filter(c => c.applyDate && c.applyDate.startsWith(m)).length);
+        const interviewCount = months.map(m => candidates.filter(c => c.applyDate && c.applyDate.startsWith(m) && (c.stage === '一面' || c.stage === '二面' || c.stage === 'offer中')).length);
+        const hireCount = months.map(m => employees.filter(e => e.hireDate && e.hireDate.startsWith(m)).length);
+
+        // 全 0 时显示空状态
+        const isEmpty = resumeCount.every(v => v === 0) && hireCount.every(v => v === 0);
+
         return {
             tooltip: { trigger: 'axis' },
             legend: { bottom: 0, textStyle: { fontSize: 12 } },
             grid: { left: 30, right: 20, top: 20, bottom: 50 },
             xAxis: {
                 type: 'category',
-                data: ['1月', '2月', '3月', '4月', '5月', '6月'],
+                data: monthLabels,
                 axisLine: { lineStyle: { color: '#e2e8f0' } }
             },
             yAxis: { type: 'value', splitLine: { lineStyle: { color: '#f0f0f0' } } },
-            series: [
+            series: isEmpty ? [] : [
                 {
                     name: '收到简历',
                     type: 'line',
                     smooth: true,
                     symbolSize: 8,
-                    data: [42, 38, 55, 48, 62, 51],
+                    data: resumeCount,
                     itemStyle: { color: '#1a2b5c' },
                     areaStyle: { color: 'rgba(26,43,92,0.1)' }
                 },
@@ -87,7 +108,7 @@ const Charts = {
                     type: 'line',
                     smooth: true,
                     symbolSize: 8,
-                    data: [18, 15, 24, 20, 28, 23],
+                    data: interviewCount,
                     itemStyle: { color: '#d4a857' },
                     areaStyle: { color: 'rgba(212,168,87,0.15)' }
                 },
@@ -96,7 +117,7 @@ const Charts = {
                     type: 'line',
                     smooth: true,
                     symbolSize: 8,
-                    data: [3, 2, 4, 3, 5, 4],
+                    data: hireCount,
                     itemStyle: { color: '#2ecc71' }
                 }
             ]

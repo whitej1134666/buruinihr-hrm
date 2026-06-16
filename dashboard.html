@@ -156,11 +156,22 @@
             </div>
         `;
 
-        // 初始化图表
-        Charts.init('chartDept', Charts.employeeDeptPie(data.employees));
-        Charts.init('chartFunnel', Charts.recruitFunnel(data.candidates));
+        // 初始化图表(空数据时显示提示)
+        if (data.employees.length === 0) {
+            document.getElementById('chartDept').innerHTML = '<div class="empty"><div class="empty-icon">👥</div>暂无员工数据<br><a href="/employee.html" class="btn btn-primary btn-sm" style="margin-top:14px;">立即录入员工</a></div>';
+            document.getElementById('chartEdu').innerHTML = '<div class="empty"><div class="empty-icon">📊</div>暂无学历数据</div>';
+        } else {
+            Charts.init('chartDept', Charts.employeeDeptPie(data.employees));
+            Charts.init('chartEdu', Charts.eduPie(data.employees));
+        }
+
+        if (data.candidates.length === 0) {
+            document.getElementById('chartFunnel').innerHTML = '<div class="empty"><div class="empty-icon">🎯</div>暂无候选人数据<br><a href="/recruit.html" class="btn btn-primary btn-sm" style="margin-top:14px;">立即录入候选人</a></div>';
+        } else {
+            Charts.init('chartFunnel', Charts.recruitFunnel(data.candidates));
+        }
+
         Charts.init('chartTrend', Charts.monthlyRecruit());
-        Charts.init('chartEdu', Charts.eduPie(data.employees));
 
         // 待办切换
         function toggleTodo(id) {
