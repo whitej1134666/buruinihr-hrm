@@ -12,7 +12,7 @@
     <script src="/js/common.js"></script>
     <script src="/js/charts.js"></script>
     <script>
-        if (!sessionStorage.getItem('hrm_logged_in')) window.location.href = 'login.html';
+        if (!sessionStorage.getItem('hrm_logged_in')) window.location.href = '/login.html';
         renderLayout('review', '转正审核', '试用期评估 · 转正决议');
 
         const data = HRM.data;

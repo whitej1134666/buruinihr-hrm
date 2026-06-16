@@ -15,7 +15,7 @@
     <script>
         // 登录保护
         if (!sessionStorage.getItem('hrm_logged_in')) {
-            window.location.href = 'login.html';
+            window.location.href = '/login.html';
         }
 
         renderLayout('dashboard', '工作台首页', '人力资源概览');

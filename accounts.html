@@ -1,0 +1,301 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>账号管理 - 布瑞尼教育HRM系统</title>
+    <link rel="stylesheet" href="/css/main.css" />
+</head>
+<body>
+    <div id="app"></div>
+    <script src="/js/common.js"></script>
+    <script>
+        if (!sessionStorage.getItem('hrm_logged_in')) window.location.href = '/login.html';
+
+        // 权限检查
+        if (!HRM.currentUser || !HRM.currentUser.isAdmin) {
+            document.body.innerHTML = `
+                <div style="display:flex; align-items:center; justify-content:center; min-height:100vh; background:var(--bg-1);">
+                    <div style="text-align:center; padding:40px; background:white; border-radius:var(--radius-lg); box-shadow:var(--shadow-md);">
+                        <div style="font-size:48px; margin-bottom:16px;">🔒</div>
+                        <div style="font-size:18px; font-weight:600; color:var(--text-1); margin-bottom:8px;">无权访问</div>
+                        <div style="color:var(--text-3); margin-bottom:20px;">账号管理功能仅限超级管理员使用</div>
+                        <a href="/dashboard.html" class="btn btn-primary">返回首页</a>
+                    </div>
+                </div>
+            `;
+            throw new Error('Permission denied');
+        }
+
+        renderLayout('accounts', '账号管理', '系统账号与权限管理');
+
+        function renderPage() {
+            const accounts = HRM.data.accounts;
+            const stats = {
+                total: accounts.length,
+                admin: accounts.filter(a => a.isAdmin).length,
+                hr: accounts.filter(a => !a.isAdmin).length
+            };
+
+            $('#pageContent').innerHTML = `
+                <div class="stat-grid">
+                    <div class="stat-card blue"><div class="stat-label">账号总数</div><div class="stat-value">${stats.total}</div></div>
+                    <div class="stat-card orange"><div class="stat-label">超级管理员</div><div class="stat-value">${stats.admin}</div></div>
+                    <div class="stat-card green"><div class="stat-label">普通账号</div><div class="stat-value">${stats.hr}</div></div>
+                    <div class="stat-card"><div class="stat-label">当前登录</div><div class="stat-value" style="font-size:18px;">${HRM.currentUser.name}</div></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">账号列表</div>
+                        <div class="card-actions">
+                            <button class="btn btn-primary btn-sm" onclick="openAdd()">+ 新增账号</button>
+                        </div>
+                    </div>
+
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>账号</th>
+                                    <th>姓名</th>
+                                    <th>角色</th>
+                                    <th>部门</th>
+                                    <th>邮箱</th>
+                                    <th>权限范围</th>
+                                    <th>创建时间</th>
+                                    <th width="240">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody id="accTbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div style="margin-top:18px;" class="card">
+                    <div class="card-header"><div class="card-title">权限说明</div></div>
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; font-size:13px;">
+                        ${[
+                            {tag:'超级管理员', desc:'拥有所有功能权限,可管理账号', icon:'👑', color:'var(--accent-dark)'},
+                            {tag:'HR主管', desc:'完整HR功能权限,不可管理账号', icon:'🎯', color:'var(--primary)'},
+                            {tag:'HR专员', desc:'日常HR业务权限', icon:'📋', color:'var(--info)'},
+                            {tag:'部门负责人', desc:'查看本部门数据+绩效审批', icon:'👔', color:'var(--success)'},
+                            {tag:'只读账号', desc:'仅查看,不可修改', icon:'👀', color:'var(--text-3)'},
+                        ].map(p => `
+                            <div style="padding:14px; background:var(--bg-1); border-radius:var(--radius); border-left:3px solid ${p.color};">
+                                <div style="font-size:20px; margin-bottom:6px;">${p.icon}</div>
+                                <div style="font-weight:600; color:${p.color}; margin-bottom:4px;">${p.tag}</div>
+                                <div style="font-size:11px; color:var(--text-3);">${p.desc}</div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+
+            $('#accTbody').innerHTML = accounts.length === 0
+                ? '<tr><td colspan="8"><div class="empty"><div class="empty-icon">🔐</div>暂无账号</div></td></tr>'
+                : accounts.map(a => {
+                    const isSelf = a.id === HRM.data.currentAccountId;
+                    return `
+                    <tr ${isSelf?'style="background:rgba(212,168,87,0.06);"':''}>
+                        <td><strong>${a.username}</strong> ${isSelf?'<span class="tag tag-accent">当前</span>':''}</td>
+                        <td>
+                            <div style="display:flex; align-items:center; gap:8px;">
+                                <div style="width:30px; height:30px; border-radius:50%; background:linear-gradient(135deg, var(--primary), var(--accent)); color:white; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:600;">${a.name.charAt(0)}</div>
+                                <strong>${a.name}</strong>
+                            </div>
+                        </td>
+                        <td>
+                            ${a.isAdmin ? '<span class="tag tag-accent">👑 超级管理员</span>' : `<span class="tag tag-primary">${a.role}</span>`}
+                        </td>
+                        <td>${a.dept}</td>
+                        <td style="font-size:12px; color:var(--text-3);">${a.email}</td>
+                        <td style="font-size:11px; color:var(--text-3);">
+                            ${a.permissions.includes('all') ? '所有权限' : a.permissions.length + ' 项权限'}
+                        </td>
+                        <td style="font-size:12px; color:var(--text-3);">${a.createdAt}</td>
+                        <td>
+                            <button class="btn btn-ghost btn-sm" onclick="resetPwd('${a.id}')">重置密码</button>
+                            <button class="btn btn-ghost btn-sm" onclick="editAccount('${a.id}')">编辑</button>
+                            ${a.id !== 'admin' ? `<button class="btn btn-ghost btn-sm" style="color:var(--danger);" onclick="deleteAccount('${a.id}')">删除</button>` : '<span style="color:var(--text-3); font-size:11px;">不可删</span>'}
+                        </td>
+                    </tr>`;
+                }).join('');
+        }
+
+        function openAdd() {
+            showModal(`
+                <div class="modal-header"><div class="modal-title">新增账号</div><span class="modal-close" onclick="closeModal('globalModal')">×</span></div>
+                <div class="modal-body">
+                    <div class="form-grid">
+                        <div class="form-group"><label>登录账号 *</label><input id="a_username" placeholder="英文,如 zhangsan" /></div>
+                        <div class="form-group"><label>初始密码 *</label><input id="a_password" placeholder="默认 123456" value="123456" /></div>
+                        <div class="form-group"><label>姓名 *</label><input id="a_name" /></div>
+                        <div class="form-group"><label>角色</label><select id="a_role">
+                            <option>HR专员</option>
+                            <option>HR主管</option>
+                            <option>部门负责人</option>
+                            <option>只读账号</option>
+                        </select></div>
+                        <div class="form-group"><label>部门</label><select id="a_dept">
+                            <option>人事部</option>
+                            <option>留学规划部</option>
+                            <option>文案部</option>
+                            <option>市场部</option>
+                            <option>行政部</option>
+                        </select></div>
+                        <div class="form-group"><label>邮箱</label><input id="a_email" /></div>
+                        <div class="form-group"><label>手机</label><input id="a_phone" /></div>
+                    </div>
+                    <div style="margin-top:14px;">
+                        <div style="font-size:13px; font-weight:600; margin-bottom:8px;">权限范围</div>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:13px;">
+                            ${[
+                                {v:'dashboard', l:'工作台首页'},
+                                {v:'todo', l:'待办事项'},
+                                {v:'calendar', l:'日历时间表'},
+                                {v:'recruit', l:'招聘管理'},
+                                {v:'employee', l:'人事档案'},
+                                {v:'contract', l:'劳动合同'},
+                                {v:'training', l:'入职培训'},
+                                {v:'review', l:'转正审核'},
+                                {v:'kpi', l:'绩效考核'},
+                                {v:'report', l:'HR月报'},
+                            ].map(p => `
+                                <label style="display:flex; align-items:center; gap:6px; padding:6px; background:var(--bg-1); border-radius:6px; cursor:pointer;">
+                                    <input type="checkbox" class="perm-cb" value="${p.v}" checked /> ${p.l}
+                                </label>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-ghost" onclick="closeModal('globalModal')">取消</button>
+                    <button class="btn btn-primary" onclick="confirmAdd()">添加</button>
+                </div>
+            `, 'lg');
+        }
+
+        function confirmAdd() {
+            const username = $('#a_username').value.trim();
+            const password = $('#a_password').value.trim();
+            const name = $('#a_name').value.trim();
+            if (!username || !password || !name) {
+                toast('请填写账号、密码、姓名', 'warning');
+                return;
+            }
+            if (HRM.data.accounts.some(a => a.username === username)) {
+                toast('账号已存在', 'danger');
+                return;
+            }
+            const perms = Array.from(document.querySelectorAll('.perm-cb:checked')).map(cb => cb.value);
+            const account = {
+                id: 'U' + String(Date.now()).slice(-5),
+                username, password, name,
+                role: $('#a_role').value,
+                dept: $('#a_dept').value,
+                email: $('#a_email').value,
+                phone: $('#a_phone').value,
+                permissions: perms,
+                isAdmin: false,
+                createdAt: formatDate(new Date())
+            };
+            HRM.data.accounts.push(account);
+            saveData();
+            closeModal('globalModal');
+            toast(`已添加账号: ${name}`, 'success');
+            renderPage();
+        }
+
+        function editAccount(id) {
+            const a = HRM.data.accounts.find(x => x.id === id);
+            if (!a) return;
+            const allPerms = ['dashboard','todo','calendar','recruit','employee','contract','training','review','kpi','report'];
+            const permLabels = {dashboard:'工作台',todo:'待办',calendar:'日历',recruit:'招聘',employee:'档案',contract:'合同',training:'培训',review:'转正',kpi:'绩效',report:'月报'};
+
+            showModal(`
+                <div class="modal-header"><div class="modal-title">编辑账号 - ${a.name}</div><span class="modal-close" onclick="closeModal('globalModal')">×</span></div>
+                <div class="modal-body">
+                    <div class="form-grid">
+                        <div class="form-group"><label>登录账号</label><input id="e_username" value="${a.username}" readonly style="background:var(--bg-1);" /></div>
+                        <div class="form-group"><label>姓名</label><input id="e_name" value="${a.name}" /></div>
+                        <div class="form-group"><label>角色</label><select id="e_role" ${a.isAdmin?'disabled':''}>
+                            <option ${a.role==='HR专员'?'selected':''}>HR专员</option>
+                            <option ${a.role==='HR主管'?'selected':''}>HR主管</option>
+                            <option ${a.role==='部门负责人'?'selected':''}>部门负责人</option>
+                            <option ${a.role==='只读账号'?'selected':''}>只读账号</option>
+                        </select></div>
+                        <div class="form-group"><label>部门</label><select id="e_dept">
+                            <option ${a.dept==='人事部'?'selected':''}>人事部</option>
+                            <option ${a.dept==='留学规划部'?'selected':''}>留学规划部</option>
+                            <option ${a.dept==='文案部'?'selected':''}>文案部</option>
+                            <option ${a.dept==='市场部'?'selected':''}>市场部</option>
+                            <option ${a.dept==='行政部'?'selected':''}>行政部</option>
+                        </select></div>
+                        <div class="form-group"><label>邮箱</label><input id="e_email" value="${a.email || ''}" /></div>
+                        <div class="form-group"><label>手机</label><input id="e_phone" value="${a.phone || ''}" /></div>
+                    </div>
+                    ${a.isAdmin ? '<div style="margin-top:10px; padding:10px; background:rgba(212,168,87,0.1); color:var(--accent-dark); border-radius:6px; font-size:12px;">👑 超级管理员拥有所有权限,不可修改</div>' : `
+                    <div style="margin-top:14px;">
+                        <div style="font-size:13px; font-weight:600; margin-bottom:8px;">权限范围</div>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:13px;">
+                            ${allPerms.map(p => `
+                                <label style="display:flex; align-items:center; gap:6px; padding:6px; background:var(--bg-1); border-radius:6px; cursor:pointer;">
+                                    <input type="checkbox" class="e-perm-cb" value="${p}" ${a.permissions.includes(p)?'checked':''} /> ${permLabels[p]}
+                                </label>
+                            `).join('')}
+                        </div>
+                    </div>`}
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-ghost" onclick="closeModal('globalModal')">取消</button>
+                    <button class="btn btn-primary" onclick="confirmEdit('${a.id}')">保存</button>
+                </div>
+            `, 'lg');
+        }
+
+        function confirmEdit(id) {
+            const a = HRM.data.accounts.find(x => x.id === id);
+            a.name = $('#e_name').value;
+            if (!a.isAdmin) {
+                a.role = $('#e_role').value;
+                a.permissions = Array.from(document.querySelectorAll('.e-perm-cb:checked')).map(cb => cb.value);
+            }
+            a.dept = $('#e_dept').value;
+            a.email = $('#e_email').value;
+            a.phone = $('#e_phone').value;
+            // 如果是当前账号,刷新顶部信息
+            if (a.id === HRM.data.currentAccountId) {
+                HRM.currentUser.name = a.name;
+                HRM.currentUser.role = a.role;
+                HRM.currentUser.dept = a.dept;
+                HRM.currentUser.permissions = a.permissions;
+            }
+            saveData();
+            closeModal('globalModal');
+            toast('已更新', 'success');
+            renderPage();
+        }
+
+        function resetPwd(id) {
+            const a = HRM.data.accounts.find(x => x.id === id);
+            const newPwd = prompt(`重置 ${a.name} 的密码(留空则重置为 123456):`, '123456');
+            if (newPwd === null) return;
+            a.password = newPwd || '123456';
+            saveData();
+            toast(`已重置 ${a.name} 的密码`, 'success');
+        }
+
+        function deleteAccount(id) {
+            const a = HRM.data.accounts.find(x => x.id === id);
+            if (!confirm(`确认删除账号 ${a.name}?`)) return;
+            HRM.data.accounts = HRM.data.accounts.filter(x => x.id !== id);
+            saveData();
+            toast('已删除', 'success');
+            renderPage();
+        }
+
+        renderPage();
+    </script>
+</body>
+</html>

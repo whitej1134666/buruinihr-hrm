@@ -10,7 +10,7 @@
     <div id="app"></div>
     <script src="/js/common.js"></script>
     <script>
-        if (!sessionStorage.getItem('hrm_logged_in')) window.location.href = 'login.html';
+        if (!sessionStorage.getItem('hrm_logged_in')) window.location.href = '/login.html';
         renderLayout('calendar', '日历时间表', '面试 · 培训 · 合同 · 评审');
 
         let currentDate = new Date();
