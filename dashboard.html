@@ -28,7 +28,12 @@
             totalEmployees: data.employees.length,
             onJob: data.employees.filter(e => e.status === '在职').length,
             probation: data.employees.filter(e => e.status === '试用期').length,
-            newHires: data.candidates.filter(c => c.stage === '已入职').length + 4,
+            // 本月新入职:从员工表里按 hireDate 算本月入职的
+            newHiresThisMonth: data.employees.filter(e => {
+                if (!e.hireDate) return false;
+                const d = new Date();
+                return e.hireDate.startsWith(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`);
+            }).length,
             pendingInterviews: data.events.filter(e => e.type === 'interview' && e.date >= today).length,
             pendingContracts: data.contracts.filter(c => c.status === '待签署').length,
             pendingTrainings: data.trainings.filter(e => e.status === '待安排').length,
@@ -40,12 +45,19 @@
             <div style="background:linear-gradient(135deg, #1a2b5c 0%, #2c4585 100%); color:white; padding:24px 28px; border-radius:var(--radius-lg); margin-bottom:24px; display:flex; justify-content:space-between; align-items:center; position:relative; overflow:hidden;">
                 <div style="position:absolute; right:-30px; top:-30px; width:180px; height:180px; background:rgba(212,168,87,0.15); border-radius:50%;"></div>
                 <div style="position:relative; z-index:1;">
-                    <h2 style="font-size:22px; margin-bottom:6px;">下午好,${HRM.currentUser.name} 👋</h2>
+                    <h2 style="font-size:22px; margin-bottom:6px;">${(() => {
+                        const h = new Date().getHours();
+                        if (h < 6) return '凌晨好';
+                        if (h < 12) return '上午好';
+                        if (h < 14) return '中午好';
+                        if (h < 18) return '下午好';
+                        return '晚上好';
+                    })()},${HRM.currentUser.name} 👋</h2>
                     <div style="opacity:0.85; font-size:13px;">欢迎使用布瑞尼教育人力资源管理系统 · 今天是 ${today}</div>
                 </div>
                 <div style="position:relative; z-index:1; text-align:right;">
-                    <div style="font-size:13px; opacity:0.85;">本月已完成</div>
-                    <div style="font-size:30px; font-weight:700; color:var(--accent-light);">${data.candidates.filter(c=>c.stage==='offer中').length + 5} <span style="font-size:13px;">人入职</span></div>
+                    <div style="font-size:13px; opacity:0.85;">本月新入职</div>
+                    <div style="font-size:30px; font-weight:700; color:var(--accent-light);">${stats.newHiresThisMonth} <span style="font-size:13px;">人</span></div>
                 </div>
             </div>
 
@@ -58,8 +70,8 @@
                 </div>
                 <div class="stat-card green">
                     <div class="stat-label">本月新入职</div>
-                    <div class="stat-value">5</div>
-                    <div class="stat-meta"><span class="up">↑ 25%</span> 较上月</div>
+                    <div class="stat-value">${stats.newHiresThisMonth}</div>
+                    <div class="stat-meta">${stats.newHiresThisMonth === 0 ? '本月暂无入职' : '本月入职统计'}</div>
                 </div>
                 <div class="stat-card orange">
                     <div class="stat-label">待面试</div>
